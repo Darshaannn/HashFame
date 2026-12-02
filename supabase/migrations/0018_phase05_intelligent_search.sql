@@ -12,11 +12,11 @@ create index if not exists idx_creator_dir_tsv
 -- Trigram index for fuzzy misspelled creator names and handles
 create index if not exists idx_creator_dir_trgm_name
   on public.creator_directory
-  using gin(display_name gin_trgm_ops);
+  using gin(display_name extensions.gin_trgm_ops);
 
 create index if not exists idx_creator_dir_trgm_handle
   on public.creator_directory
-  using gin(instagram_handle gin_trgm_ops);
+  using gin(instagram_handle extensions.gin_trgm_ops);
 
 -- Index for follower count ranges
 create index if not exists idx_creator_dir_followers_asc
@@ -65,7 +65,7 @@ begin
     case
       when p_query is not null and d.instagram_handle ilike p_query then 1.0::real
       when p_query is not null and d.display_name ilike p_query then 0.9::real
-      when p_query is not null then similarity(d.display_name, p_query)::real
+      when p_query is not null then extensions.similarity(d.display_name, p_query)::real
       else 0.5::real
     end as relevance_rank
   from public.creator_directory d

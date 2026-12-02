@@ -59,8 +59,8 @@ create index if not exists idx_creator_dir_search_name
 do $$
 begin
   if exists (select 1 from pg_extension where extname = 'pg_trgm') then
-    execute 'create index if not exists idx_creator_dir_name_trgm on public.creator_directory using gin(display_name gin_trgm_ops);';
-    execute 'create index if not exists idx_creator_dir_handle_trgm on public.creator_directory using gin(instagram_handle gin_trgm_ops);';
+    execute 'create index if not exists idx_creator_dir_name_trgm on public.creator_directory using gin(display_name extensions.gin_trgm_ops);';
+    execute 'create index if not exists idx_creator_dir_handle_trgm on public.creator_directory using gin(instagram_handle extensions.gin_trgm_ops);';
   end if;
 end $$;
 
