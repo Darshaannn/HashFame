@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../app/navigation_history.dart';
 import '../../../../app/providers.dart';
 import '../../../../core/design_system/components.dart';
 import '../../../../core/design_system/tokens.dart';
@@ -287,9 +288,14 @@ class GGSignOutDialog {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.card),
         ),
-        title: const Text('Sign out?', style: AppTypography.heading),
-        content: const Text(
-          'You\'ll need to sign in again to access your account.',
+        title: Text(
+          isDemo ? 'Leave this demo role?' : 'Sign out?',
+          style: AppTypography.heading,
+        ),
+        content: Text(
+          isDemo
+              ? 'Return to the demo role selector. Your sample data will stay here.'
+              : 'You will need to sign in again to access your account.',
           style: AppTypography.body,
         ),
         actions: [
@@ -310,6 +316,7 @@ class GGSignOutDialog {
     );
 
     if (confirmed == true && context.mounted) {
+      NavigationHistoryManager.instance.clear();
       if (isDemo) {
         // Return to demo launcher in demo mode
         context.go('/demo');

@@ -103,10 +103,17 @@ class FeaturedTalentCarousel extends StatelessWidget {
                   categories: creator.primaryCategoryNames.isNotEmpty
                       ? creator.primaryCategoryNames.take(2).join(' • ')
                       : 'Talent • Creator',
-                  imageUrl:
-                      creator.avatarPath ??
-                      AppImages.getCreatorPhoto(creator.displayName),
-                  onTap: () => context.push('/creators/${creator.creatorId}'),
+                  imageUrl: creator.avatarPath,
+                  imageAsset: switch (creator.creatorId) {
+                    'demo_creator_user_id' => 'assets/demo/creator_aisha_hero.jpg',
+                    'creator_rohan_tech' => 'assets/demo/ggs_rohan.jpg',
+                    'creator_priya_travel' => 'assets/demo/ggs_priya.jpg',
+                    _ => null,
+                  },
+                  onTap: () => context.pushNamed(
+                    'discover_creator_detail',
+                    pathParameters: {'creatorId': creator.creatorId},
+                  ),
                 );
               } else {
                 final item = _defaultTalentItems[index];
@@ -122,6 +129,16 @@ class FeaturedTalentCarousel extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _portrait(String? asset) {
+    if (asset == null) return _buildPlaceholder();
+    return Image.asset(
+      asset,
+      fit: BoxFit.cover,
+      alignment: const Alignment(0, -0.35),
+      errorBuilder: (_, _, _) => _buildPlaceholder(),
     );
   }
 
@@ -149,20 +166,14 @@ class FeaturedTalentCarousel extends StatelessWidget {
             fit: StackFit.expand,
             children: [
               // Photo
-              if (imageAsset != null)
-                Image.asset(
-                  imageAsset,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => _buildPlaceholder(),
-                )
-              else if (imageUrl != null && imageUrl.isNotEmpty)
+              if (imageUrl != null && imageUrl.startsWith('http'))
                 Image.network(
                   imageUrl,
                   fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => _buildPlaceholder(),
+                  errorBuilder: (_, _, _) => _portrait(imageAsset),
                 )
               else
-                _buildPlaceholder(),
+                _portrait(imageAsset),
 
               // Bottom dark gradient overlay for text readability
               Positioned.fill(

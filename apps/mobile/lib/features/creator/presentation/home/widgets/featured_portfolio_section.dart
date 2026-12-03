@@ -103,6 +103,14 @@ class FeaturedPortfolioSection extends StatelessWidget {
                 return _buildItemCard(
                   context,
                   url: item.mediaPath ?? item.contentUrl,
+                  assetPath: (item.mediaPath ?? item.contentUrl ?? '').isEmpty &&
+                          item.userId == 'demo_creator_user_id'
+                      ? const {
+                          'p1': 'assets/demo/ggs_festive.jpg',
+                          'p2': 'assets/demo/agency_active_camp.jpg',
+                          'p3': 'assets/demo/agency_port_lifestyle.jpg',
+                        }[item.id]
+                      : null,
                   isVideo: item.contentType == PortfolioContentType.video,
                   title: item.title,
                 );

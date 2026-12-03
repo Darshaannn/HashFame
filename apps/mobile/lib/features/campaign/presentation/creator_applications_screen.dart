@@ -29,9 +29,9 @@ class CreatorApplicationsScreen extends ConsumerWidget {
       ),
       body: appsAsync.when(
         loading: () => const Center(child: AppLoader()),
-        error: (e, _) => Center(
+        error: (_, _) => Center(
           child: AppErrorState(
-            message: e.toString(),
+            message: 'Could not load applications. Please try again.',
             onRetry: () => ref.invalidate(creatorApplicationsProvider(userId)),
           ),
         ),
