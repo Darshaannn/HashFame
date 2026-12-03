@@ -28,6 +28,10 @@ class _InstagramConnectionCardState
   }
 
   Future<void> _loadConnection() async {
+    if (ref.read(configProvider).name != 'GGs Demo') {
+      setState(() => _loading = false);
+      return;
+    }
     setState(() => _loading = true);
     try {
       final session = ref.read(sessionProvider);
@@ -51,19 +55,23 @@ class _InstagramConnectionCardState
   }
 
   Future<void> _connect() async {
+    if (ref.read(configProvider).name != 'GGs Demo') return;
     final handleCtrl = TextEditingController();
     final shouldConnect = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: const Row(
           children: [
             Icon(Icons.camera_alt_outlined, color: AppColors.burgundy),
             SizedBox(width: 8),
-            Text(
-              'Connect Professional Instagram',
-              style: TextStyle(
-                fontFamily: AppTypography.khandFont,
-                fontWeight: FontWeight.bold,
+            Expanded(
+              child: Text(
+                'Instagram preview',
+                style: TextStyle(
+                  fontFamily: AppTypography.khandFont,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ],
@@ -73,7 +81,7 @@ class _InstagramConnectionCardState
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'GGs connects via official Meta Instagram Login. We request basic profile details and media to display on your verified portfolio.',
+              'Use a sample handle to preview the portfolio. This demo does not connect to Meta.',
               style: TextStyle(fontSize: 13),
             ),
             const SizedBox(height: 12),
@@ -98,7 +106,7 @@ class _InstagramConnectionCardState
               foregroundColor: AppColors.white,
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Authorize via Meta'),
+            child: const Text('Preview'),
           ),
         ],
       ),
@@ -121,7 +129,7 @@ class _InstagramConnectionCardState
             const SnackBar(
               backgroundColor: AppColors.success,
               content: Text(
-                'Instagram account connected and verified via official Meta API!',
+                'Sample Instagram profile loaded.',
               ),
             ),
           );
@@ -174,7 +182,7 @@ class _InstagramConnectionCardState
       builder: (ctx) => AlertDialog(
         title: const Text('Disconnect Instagram?'),
         content: const Text(
-          'This will revoke access and remove your verified follower metrics and media showcase from GGs.',
+          'Remove this sample connection from the demo?',
         ),
         actions: [
           TextButton(
@@ -215,6 +223,15 @@ class _InstagramConnectionCardState
 
   @override
   Widget build(BuildContext context) {
+    if (ref.watch(configProvider).name != 'GGs Demo') {
+      return const Card(
+        child: ListTile(
+          leading: Icon(Icons.camera_alt_outlined),
+          title: Text('Instagram'),
+          subtitle: Text('Instagram linking is unavailable in this build.'),
+        ),
+      );
+    }
     if (_loading) {
       return const Center(
         child: Padding(
@@ -257,7 +274,7 @@ class _InstagramConnectionCardState
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        'Official Instagram Connection',
+                        'Instagram demo',
                         style: TextStyle(
                           fontFamily: AppTypography.khandFont,
                           fontWeight: FontWeight.bold,
@@ -266,8 +283,8 @@ class _InstagramConnectionCardState
                       ),
                       Text(
                         isConnected
-                            ? 'Verified Meta Graph API Link'
-                            : 'Connect to verify identity & sync metrics',
+                            ? 'Sample profile and metrics'
+                            : 'Preview a sample profile',
                         style: const TextStyle(
                           fontSize: 11,
                           color: Colors.grey,
@@ -382,7 +399,7 @@ class _InstagramConnectionCardState
               ),
             ] else ...[
               const Text(
-                'Connecting your Instagram professional account enables brands to see your verified audience size and official media showcase directly on GGs.',
+                'Preview how an Instagram profile could appear on GGs. All metrics are sample data.',
                 style: TextStyle(fontSize: 12, color: AppColors.secondaryGray),
               ),
               const SizedBox(height: 12),
@@ -392,7 +409,7 @@ class _InstagramConnectionCardState
                   foregroundColor: AppColors.white,
                 ),
                 icon: const Icon(Icons.link, size: 16),
-                label: const Text('Connect Instagram Account'),
+                label: const Text('Preview Instagram'),
                 onPressed: _busy ? null : _connect,
               ),
             ],

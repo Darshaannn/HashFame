@@ -105,14 +105,14 @@ class SupabaseContactOutreachRepository implements ContactOutreachRepository {
     required ExternalOutreachStage stage,
   }) async {
     try {
+      await _client.rpc(
+        'update_external_outreach_stage',
+        params: {'target_request_id': requestId, 'p_stage': stage.wire},
+      );
       final res = await _client
           .from('creator_contact_requests')
-          .update({
-            'external_stage': stage.wire,
-            'updated_at': DateTime.now().toIso8601String(),
-          })
-          .eq('id', requestId)
           .select()
+          .eq('id', requestId)
           .single();
       return CreatorContactRequest.fromJson(Map<String, dynamic>.from(res));
     } catch (e) {
@@ -175,45 +175,16 @@ class SupabaseContactOutreachRepository implements ContactOutreachRepository {
     required String creatorUserId,
   }) async {
     try {
-      // 1. Fetch request details to create conversation
-      final reqMap = await _client
+      await _client.rpc(
+        'accept_contact_request',
+        params: {'target_request_id': requestId},
+      );
+      final res = await _client
           .from('creator_contact_requests')
           .select()
           .eq('id', requestId)
           .single();
-      final req = CreatorContactRequest.fromJson(
-        Map<String, dynamic>.from(reqMap),
-      );
-
-      // 2. Create conversation
-      final convRes = await _client
-          .from('outreach_conversations')
-          .insert({
-            'request_id': requestId,
-            'organization_id': req.senderOrganizationId,
-            'brand_user_id': req.senderUserId,
-            'creator_user_id': creatorUserId,
-            'subject': req.campaignName ?? req.requestType.label,
-          })
-          .select()
-          .single();
-      final convId = convRes['id'] as String;
-
-      // 3. Mark request as accepted
-      final updateRes = await _client
-          .from('creator_contact_requests')
-          .update({
-            'status': ContactRequestStatus.accepted.wire,
-            'conversation_id': convId,
-            'updated_at': DateTime.now().toIso8601String(),
-          })
-          .eq('id', requestId)
-          .select()
-          .single();
-
-      return CreatorContactRequest.fromJson(
-        Map<String, dynamic>.from(updateRes),
-      );
+      return CreatorContactRequest.fromJson(Map<String, dynamic>.from(res));
     } catch (e) {
       throw mapFailure(e);
     }
@@ -225,15 +196,14 @@ class SupabaseContactOutreachRepository implements ContactOutreachRepository {
     String? reason,
   }) async {
     try {
+      await _client.rpc(
+        'decline_contact_request',
+        params: {'target_request_id': requestId, 'p_reason': reason},
+      );
       final res = await _client
           .from('creator_contact_requests')
-          .update({
-            'status': ContactRequestStatus.declined.wire,
-            'decline_reason': reason,
-            'updated_at': DateTime.now().toIso8601String(),
-          })
-          .eq('id', requestId)
           .select()
+          .eq('id', requestId)
           .single();
       return CreatorContactRequest.fromJson(Map<String, dynamic>.from(res));
     } catch (e) {
@@ -247,15 +217,14 @@ class SupabaseContactOutreachRepository implements ContactOutreachRepository {
     String? reason,
   }) async {
     try {
+      await _client.rpc(
+        'cancel_contact_request',
+        params: {'target_request_id': requestId, 'p_reason': reason},
+      );
       final res = await _client
           .from('creator_contact_requests')
-          .update({
-            'status': ContactRequestStatus.cancelled.wire,
-            'cancellation_reason': reason,
-            'updated_at': DateTime.now().toIso8601String(),
-          })
-          .eq('id', requestId)
           .select()
+          .eq('id', requestId)
           .single();
       return CreatorContactRequest.fromJson(Map<String, dynamic>.from(res));
     } catch (e) {
@@ -423,11 +392,6 @@ class SupabaseContactOutreachRepository implements ContactOutreachRepository {
           })
           .select()
           .single();
-
-      await _client
-          .from('outreach_conversations')
-          .update({'last_message_at': DateTime.now().toIso8601String()})
-          .eq('id', conversationId);
 
       return OutreachMessage.fromJson(
         Map<String, dynamic>.from(res),

@@ -51,7 +51,17 @@ String? routeRedirect(
   String path, {
   ProfessionalRole? selectedRole,
   bool galleryAllowed = false,
+  bool demoAllowed = false,
 }) {
+  if (path == '/demo' && !demoAllowed) {
+    return switch (session.phase) {
+      SessionPhase.loading => '/startup',
+      SessionPhase.unauthenticated => '/welcome',
+      SessionPhase.onboarding => '/onboarding',
+      SessionPhase.restricted || SessionPhase.error => '/status',
+      SessionPhase.ready => homePath(session.snapshot!.account.primaryRoleLabel!),
+    };
+  }
   final destination = switch (session.phase) {
     SessionPhase.loading => path == '/demo' ? '/demo' : '/startup',
     SessionPhase.unauthenticated =>
@@ -111,6 +121,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ref.read(sessionProvider),
       state.uri.path,
       selectedRole: ref.read(selectedRoleProvider),
+      demoAllowed: ref.read(configProvider).name == 'GGs Demo',
       galleryAllowed:
           ref.read(configProvider).environment != AppEnvironment.production,
     ),

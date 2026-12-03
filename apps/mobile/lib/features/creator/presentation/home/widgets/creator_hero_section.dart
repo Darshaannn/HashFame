@@ -31,8 +31,7 @@ class CreatorHeroSection extends StatelessWidget {
         ? profile.primaryCategories.map((c) => c.name).join('  •  ')
         : 'Brand Collaborations  •  UGC  •  Lifestyle\nTravel  •  Beauty  •  Everyday Inspiration';
 
-    final photoUrl =
-        profile.avatarPath ?? AppImages.getCreatorPhoto(displayName);
+    final photoUrl = profile.avatarPath;
 
     return Container(
       height: 330,
@@ -47,7 +46,7 @@ class CreatorHeroSection extends StatelessWidget {
             top: 0,
             bottom: 0,
             width: MediaQuery.of(context).size.width * 0.72,
-            child: photoUrl != null
+            child: photoUrl != null && photoUrl.startsWith('http')
                 ? Image.network(
                     photoUrl,
                     fit: BoxFit.cover,
@@ -239,6 +238,12 @@ class CreatorHeroSection extends StatelessWidget {
   }
 
   Widget _buildFallbackPortrait() {
+    if (profile.userId != 'demo_creator_user_id') {
+      return const ColoredBox(
+        color: Color(0xFF2B1B1B),
+        child: Icon(Icons.person, color: Colors.white30, size: 64),
+      );
+    }
     return Image.asset(
       'assets/demo/creator_aisha_hero.jpg',
       fit: BoxFit.cover,

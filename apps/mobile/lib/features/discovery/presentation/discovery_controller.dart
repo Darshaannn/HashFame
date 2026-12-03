@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
+import '../../../core/errors/app_failure.dart';
 import '../../../core/telemetry/analytics_service.dart';
 import '../domain/creator_discovery_item.dart';
 import '../domain/creator_search_filters.dart';
@@ -116,7 +117,7 @@ class DiscoveryController extends Notifier<DiscoveryState> {
             .read(analyticsProvider)
             .event(AnalyticsEvent.creatorSearchPerformed);
       } catch (e) {
-        state = state.copyWith(isLoading: false, error: e.toString());
+        state = state.copyWith(isLoading: false, error: mapFailure(e).message);
       }
     } else {
       if (state.isLoadingMore || !state.hasMore) return;
@@ -134,7 +135,7 @@ class DiscoveryController extends Notifier<DiscoveryState> {
           nextOffset: result.nextOffset ?? (state.nextOffset + 20),
         );
       } catch (e) {
-        state = state.copyWith(isLoadingMore: false, error: e.toString());
+        state = state.copyWith(isLoadingMore: false, error: mapFailure(e).message);
       }
     }
   }

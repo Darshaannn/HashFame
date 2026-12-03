@@ -282,7 +282,7 @@ class SupabaseCampaignDataSource {
         .from('campaigns')
         .select('''
           *,
-          organizations(name, logo_path),
+          organizations(name),
           campaign_categories(category_id, categories(name)),
           campaign_languages(language_code, languages(name)),
           campaign_deliverables(id, deliverable_type, platform, quantity, description),
@@ -302,7 +302,7 @@ class SupabaseCampaignDataSource {
         .from('campaigns')
         .select('''
           *,
-          organizations(name, logo_path),
+          organizations(name),
           campaign_categories(category_id, categories(name)),
           campaign_languages(language_code, languages(name)),
           campaign_deliverables(id, deliverable_type, platform, quantity, description),
@@ -406,7 +406,7 @@ class SupabaseCampaignDataSource {
           application_deadline,
           content_deadline,
           published_at,
-          organizations(name, logo_path),
+          organizations(name),
           campaign_categories(category_id, categories(name)),
           campaign_languages(language_code, languages(name)),
           campaign_deliverables(platform),
@@ -484,7 +484,7 @@ class SupabaseCampaignDataSource {
           organizationId: row['organization_id'] as String,
           title: row['title'] as String,
           brandName: org?['name'] as String? ?? 'Brand',
-          brandLogoUrl: org?['logo_path'] as String?,
+          brandLogoUrl: null,
           compensationType: _parseCompensationType(
             row['compensation_type'] as String?,
           ),
@@ -567,7 +567,7 @@ class SupabaseCampaignDataSource {
           *,
           campaigns(
             title,
-            organizations(name, logo_path)
+            organizations(name)
           ),
           campaign_application_status_history(*)
         ''')
@@ -584,7 +584,7 @@ class SupabaseCampaignDataSource {
           *,
           campaigns(
             title,
-            organizations(name, logo_path)
+            organizations(name)
           ),
           creator_profiles(
             user_id,
@@ -759,7 +759,7 @@ class SupabaseCampaignDataSource {
       applicantCount: apps.length,
       selectedCount: selectedCount,
       brandName: org?['name'] as String?,
-      brandLogoUrl: org?['logo_path'] as String?,
+      brandLogoUrl: null,
     );
   }
 
@@ -810,7 +810,7 @@ class SupabaseCampaignDataSource {
           : null,
       campaignTitle: campaign?['title'] as String?,
       brandName: org?['name'] as String?,
-      brandLogoUrl: org?['logo_path'] as String?,
+      brandLogoUrl: null,
       creatorDisplayName: profile?['display_name'] as String?,
       creatorAvatarPath: profile?['avatar_path'] as String?,
       creatorCity: creator?['city'] as String?,

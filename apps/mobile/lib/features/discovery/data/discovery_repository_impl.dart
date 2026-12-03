@@ -11,13 +11,7 @@ class SupabaseDiscoveryDataSource {
   SupabaseDiscoveryDataSource(this.client);
   final SupabaseClient client;
 
-  Future<DiscoverySearchResult> searchCreators({
-    required CreatorSearchFilters filters,
-    int limit = 20,
-    int offset = 0,
-  }) async {
-    // 1. Query creator profiles join profiles
-    var query = client.from('creator_profiles').select('''
+  static const _creatorColumns = '''
           user_id,
           professional_name,
           city,
@@ -29,14 +23,31 @@ class SupabaseDiscoveryDataSource {
           creator_categories(category_id, is_primary, categories(name, parent_id)),
           creator_languages(language_code, languages(name)),
           creator_social_accounts(platform, user_provided_follower_count),
-          creator_rate_items(deliverable_type, price_amount, is_active),
-          field_verifications(subject, status)
-        ''');
+          creator_rate_items(deliverable_type, price_amount, is_active)
+        ''';
 
-    if (filters.query.isNotEmpty) {
-      final q = '%${filters.query}%';
-      query = query.or(
-        'professional_name.ilike.$q,profiles.display_name.ilike.$q',
+  static String _quoted(String value) {
+    final escaped = value.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
+    return '"$escaped"';
+  }
+
+  Future<DiscoverySearchResult> searchCreators({
+    required CreatorSearchFilters filters,
+    int limit = 20,
+    int offset = 0,
+  }) async {
+    final term = filters.query.trim();
+    final columns = term.isEmpty
+        ? _creatorColumns
+        : '$_creatorColumns,matching_profile:profiles()';
+    var query = client.from('creator_profiles').select(columns);
+
+    if (term.isNotEmpty) {
+      // Filter the alias separately so matching a professional name keeps
+      // the full display profile, even when the display name differs.
+      final pattern = '%$term%';
+      query = query.ilike('matching_profile.display_name', pattern).or(
+        'professional_name.ilike.${_quoted(pattern)},matching_profile.not.is.null',
       );
     }
 
@@ -82,8 +93,8 @@ class SupabaseDiscoveryDataSource {
             linked_creator_user_id
           ''');
 
-      if (filters.query.isNotEmpty) {
-        final q = '%${filters.query}%';
+      if (term.isNotEmpty) {
+        final q = _quoted('%$term%');
         dirQuery = dirQuery.or(
           'display_name.ilike.$q,instagram_handle.ilike.$q',
         );
@@ -289,26 +300,20 @@ class DiscoveryRepositoryImpl implements DiscoveryRepository {
   }) async {
     // If it's a directory ID (starts with dir_), query creator_directory directly
     if (creatorId.startsWith('dir_')) {
-      try {
-        final res = await dataSource.client
-            .from('creator_directory')
-            .select()
-            .eq('directory_id', creatorId)
-            .maybeSingle();
-        if (res != null) {
-          return dataSource._mapDirectoryRowToDiscoveryItem(
-            Map<String, dynamic>.from(res as Map),
-          );
-        }
-      } catch (_) {}
+      final row = await dataSource.client
+          .from('creator_directory')
+          .select()
+          .eq('directory_id', creatorId)
+          .maybeSingle();
+      return row == null ? null : dataSource._mapDirectoryRowToDiscoveryItem(row);
     }
 
-    final result = await dataSource.searchCreators(
-      filters: CreatorSearchFilters(query: creatorId),
-      limit: 1,
-      offset: 0,
-    );
-    return result.items.where((i) => i.creatorId == creatorId).firstOrNull;
+    final row = await dataSource.client
+        .from('creator_profiles')
+        .select(SupabaseDiscoveryDataSource._creatorColumns)
+        .eq('user_id', creatorId)
+        .maybeSingle();
+    return row == null ? null : dataSource._mapRowToDiscoveryItem(row);
   }
 
   @override

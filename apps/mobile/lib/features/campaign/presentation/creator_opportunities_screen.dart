@@ -111,6 +111,7 @@ class _CreatorOpportunitiesScreenState
               Padding(
                 padding: const EdgeInsets.all(AppSpacing.md),
                 child: AppSearchField(
+                  placeholder: 'Search campaigns by title or description',
                   onChanged: (val) {
                     ref
                         .read(campaignFiltersProvider.notifier)

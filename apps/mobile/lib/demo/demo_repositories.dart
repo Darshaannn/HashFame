@@ -1874,6 +1874,14 @@ class DemoContactOutreachRepository implements ContactOutreachRepository {
   }) async {
     final req = store.contactRequests[requestId];
     if (req == null) throw Exception('Request not found');
+    final existing = store.privateQuotations.values
+        .where((q) => q.requestId == requestId)
+        .firstOrNull;
+    if (existing != null) {
+      throw Exception(
+        'A quotation has already been submitted for this request.',
+      );
+    }
 
     final quote = PrivateQuotation(
       id: 'quote_${DateTime.now().millisecondsSinceEpoch}',

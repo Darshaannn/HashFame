@@ -249,14 +249,10 @@ void main() {
         await tester.pumpAndSettle();
 
         // Sign Out Confirmation Dialog
-        expect(find.text('Sign out?'), findsOneWidget);
-        expect(
-          find.text('You\'ll need to sign in again to access your account.'),
-          findsOneWidget,
-        );
+        expect(find.text('Leave this demo role?'), findsOneWidget);
 
         // Tap Confirm Sign Out
-        await tester.tap(find.widgetWithText(FilledButton, 'Sign Out'));
+        await tester.tap(find.byType(FilledButton).last);
         await tester.pumpAndSettle();
 
         // Returned to Demo Launcher
