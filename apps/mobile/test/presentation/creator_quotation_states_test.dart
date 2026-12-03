@@ -232,4 +232,86 @@ void main() {
     expect(find.text('Submit Quotation'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    '9: Accepted quotation request with existing quotation shows View Quotation and Open Chat',
+    (tester) async {
+      final store = DemoStore.instance;
+      store.contactRequests['req_acc_quote'] = CreatorContactRequest(
+        id: 'req_acc_quote',
+        senderUserId: 'brand_1',
+        senderOrganizationName: 'Brand Accepted Quote',
+        recipientCreatorId: 'demo_creator_user_id',
+        recipientDisplayName: 'Creator',
+        isRegisteredCreator: true,
+        requestType: ContactRequestType.requestQuotation,
+        collaborationRequirement: 'Need 1 Reel',
+        status: ContactRequestStatus.accepted,
+        conversationId: 'conv_acc_1',
+        createdAt: DateTime(2026, 12, 5),
+      );
+      store.privateQuotations['req_acc_quote'] = PrivateQuotation(
+        id: 'q_acc_1',
+        requestId: 'req_acc_quote',
+        creatorId: 'demo_creator_user_id',
+        proposedAmount: 32000,
+        currency: 'INR',
+        deliverableDescription: '1 Reel + 3 Stories',
+        usageRights: '60 days paid',
+        timeline: '6 days',
+        notes: 'Includes raw footage',
+        createdAt: DateTime(2026, 12, 5),
+      );
+
+      await tester.pumpWidget(
+        buildTestApp(DemoContactOutreachRepository(store)),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Accepted'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('View Quotation'), findsAtLeastNWidgets(1));
+      expect(find.text('Open Chat'), findsAtLeastNWidgets(1));
+      expect(find.text('Submit Quotation'), findsNothing);
+
+      await tester.tap(find.text('View Quotation').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Amount: INR 32000.00'), findsOneWidget);
+      expect(find.text('Deliverables: 1 Reel + 3 Stories'), findsOneWidget);
+      expect(find.text('Usage Rights: 60 days paid'), findsOneWidget);
+      expect(find.text('Timeline: 6 days'), findsOneWidget);
+      expect(find.text('Notes: Includes raw footage'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    '10: Ordinary non-quotation request does not display quotation actions',
+    (tester) async {
+      final store = DemoStore.instance;
+      store.contactRequests['req_plain_collab'] = CreatorContactRequest(
+        id: 'req_plain_collab',
+        senderUserId: 'brand_1',
+        senderOrganizationName: 'Brand Plain',
+        recipientCreatorId: 'demo_creator_user_id',
+        recipientDisplayName: 'Creator',
+        isRegisteredCreator: true,
+        requestType: ContactRequestType.brandCollaboration,
+        collaborationRequirement: 'Plain collaboration',
+        status: ContactRequestStatus.pending,
+        createdAt: DateTime(2026, 12, 5),
+      );
+
+      await tester.pumpWidget(
+        buildTestApp(DemoContactOutreachRepository(store)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Accept & Chat'), findsAtLeastNWidgets(1));
+      expect(find.text('Decline'), findsAtLeastNWidgets(1));
+      expect(find.text('Submit Quotation'), findsNothing);
+      expect(find.text('View Quotation'), findsNothing);
+      expect(find.text('Retry Quotation'), findsNothing);
+    },
+  );
 }

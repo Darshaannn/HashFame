@@ -129,16 +129,22 @@ begin
     '9. Creator submits quotation after acceptance'
   );
 
-  -- 7a. Deterministic ordering check BEFORE message: v_conv2 was created/touched later
-  update public.outreach_conversations set last_message_at = now() + interval '1 second' where id = v_conv2;
-  select id into v_top_before from public.outreach_conversations order by last_message_at desc nulls last limit 1;
-  perform pg_temp.assert_true(v_top_before = v_conv2, '7a. Conversation ordering has v_conv2 on top before new message');
+  -- 7a. Insert message into v_conv2 -> trigger updates last_message_at and v_conv2 sorts on top
+  insert into public.outreach_messages (conversation_id, sender_id, sender_name, content, created_at)
+  values (v_conv2, v_creator, 'Creator Beta', 'Message in conv 2', now() + interval '5 seconds');
 
-  -- 4, 5, 6. Insert message into v_conv1 -> migration 0022 trigger updates last_message_at
+  select id into v_top_before
+  from public.outreach_conversations
+  where id in (v_conv1, v_conv2)
+  order by last_message_at desc nulls last
+  limit 1;
+  perform pg_temp.assert_true(v_top_before = v_conv2, '7a. Conversation ordering has v_conv2 on top after message in v_conv2');
+
+  -- 4, 5, 6. Insert later message into v_conv1 -> migration 0022 trigger updates last_message_at
   select last_message_at into v_before_ts from public.outreach_conversations where id = v_conv1;
 
   insert into public.outreach_messages (conversation_id, sender_id, sender_name, content, created_at)
-  values (v_conv1, v_creator, 'Creator Beta', 'Hello Brand!', now() + interval '10 seconds');
+  values (v_conv1, v_creator, 'Creator Beta', 'Hello Brand!', now() + interval '15 seconds');
 
   select last_message_at into v_after_ts from public.outreach_conversations where id = v_conv1;
   perform pg_temp.assert_true(
@@ -147,7 +153,11 @@ begin
   );
 
   -- 7b. Conversation ordering moves v_conv1 to top after new message
-  select id into v_top_after from public.outreach_conversations order by last_message_at desc nulls last limit 1;
+  select id into v_top_after
+  from public.outreach_conversations
+  where id in (v_conv1, v_conv2)
+  order by last_message_at desc nulls last
+  limit 1;
   perform pg_temp.assert_true(v_top_after = v_conv1, '7b. Conversation ordering moves v_conv1 to top after message');
 
   -- 11a. Decline workflow (completed before creating next pending request)
