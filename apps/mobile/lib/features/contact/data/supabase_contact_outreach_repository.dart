@@ -393,11 +393,6 @@ class SupabaseContactOutreachRepository implements ContactOutreachRepository {
           .select()
           .single();
 
-      await _client
-          .from('outreach_conversations')
-          .update({'last_message_at': DateTime.now().toIso8601String()})
-          .eq('id', conversationId);
-
       return OutreachMessage.fromJson(
         Map<String, dynamic>.from(res),
         currentUserId: senderId,
