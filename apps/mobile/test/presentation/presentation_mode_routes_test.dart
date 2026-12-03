@@ -7,7 +7,12 @@ void main() {
   const loading = SessionState(SessionPhase.loading);
 
   test('signed-out users return to welcome from private routes', () {
-    for (final path in ['/applications', '/campaigns', '/discover', '/settings']) {
+    for (final path in [
+      '/applications',
+      '/campaigns',
+      '/discover',
+      '/settings',
+    ]) {
       expect(routeRedirect(signedOut, path), '/welcome', reason: path);
     }
     expect(routeRedirect(signedOut, '/welcome'), isNull);

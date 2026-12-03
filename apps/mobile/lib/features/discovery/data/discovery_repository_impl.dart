@@ -46,9 +46,11 @@ class SupabaseDiscoveryDataSource {
       // Filter the alias separately so matching a professional name keeps
       // the full display profile, even when the display name differs.
       final pattern = '%$term%';
-      query = query.ilike('matching_profile.display_name', pattern).or(
-        'professional_name.ilike.${_quoted(pattern)},matching_profile.not.is.null',
-      );
+      query = query
+          .ilike('matching_profile.display_name', pattern)
+          .or(
+            'professional_name.ilike.${_quoted(pattern)},matching_profile.not.is.null',
+          );
     }
 
     if (filters.city != null && filters.city!.isNotEmpty) {
@@ -305,7 +307,9 @@ class DiscoveryRepositoryImpl implements DiscoveryRepository {
           .select()
           .eq('directory_id', creatorId)
           .maybeSingle();
-      return row == null ? null : dataSource._mapDirectoryRowToDiscoveryItem(row);
+      return row == null
+          ? null
+          : dataSource._mapDirectoryRowToDiscoveryItem(row);
     }
 
     final row = await dataSource.client

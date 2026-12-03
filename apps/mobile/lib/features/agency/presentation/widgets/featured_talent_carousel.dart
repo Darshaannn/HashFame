@@ -105,7 +105,8 @@ class FeaturedTalentCarousel extends StatelessWidget {
                       : 'Talent • Creator',
                   imageUrl: creator.avatarPath,
                   imageAsset: switch (creator.creatorId) {
-                    'demo_creator_user_id' => 'assets/demo/creator_aisha_hero.jpg',
+                    'demo_creator_user_id' =>
+                      'assets/demo/creator_aisha_hero.jpg',
                     'creator_rohan_tech' => 'assets/demo/ggs_rohan.jpg',
                     'creator_priya_travel' => 'assets/demo/ggs_priya.jpg',
                     _ => null,
