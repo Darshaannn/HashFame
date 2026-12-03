@@ -291,16 +291,45 @@ class _IncomingCard extends ConsumerWidget {
                 request.conversationId != null) ...[
               Align(
                 alignment: Alignment.centerRight,
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.burgundy,
-                    foregroundColor: AppColors.white,
-                  ),
-                  icon: const Icon(Icons.chat_bubble_outline, size: 16),
-                  label: const Text('Open Chat'),
-                  onPressed: () {
-                    context.push('/outreach/chat/${request.conversationId!}');
-                  },
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (request.requestType ==
+                        ContactRequestType.requestQuotation)
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.burgundy,
+                          side: const BorderSide(color: AppColors.burgundy),
+                        ),
+                        onPressed: () {
+                          showDialog<void>(
+                            context: context,
+                            builder: (ctx) => SubmitQuotationDialog(
+                              requestId: request.id,
+                              senderOrganizationName:
+                                  request.senderOrganizationName,
+                              campaignName: request.campaignName,
+                            ),
+                          ).then((_) => onRefresh());
+                        },
+                        child: const Text('Submit Quotation'),
+                      ),
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.burgundy,
+                        foregroundColor: AppColors.white,
+                      ),
+                      icon: const Icon(Icons.chat_bubble_outline, size: 16),
+                      label: const Text('Open Chat'),
+                      onPressed: () {
+                        context.push(
+                          '/outreach/chat/${request.conversationId!}',
+                        );
+                      },
+                    ),
+                  ],
                 ),
               ),
             ],
