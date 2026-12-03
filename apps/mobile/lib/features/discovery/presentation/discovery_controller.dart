@@ -135,7 +135,10 @@ class DiscoveryController extends Notifier<DiscoveryState> {
           nextOffset: result.nextOffset ?? (state.nextOffset + 20),
         );
       } catch (e) {
-        state = state.copyWith(isLoadingMore: false, error: mapFailure(e).message);
+        state = state.copyWith(
+          isLoadingMore: false,
+          error: mapFailure(e).message,
+        );
       }
     }
   }

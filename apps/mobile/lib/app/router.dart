@@ -59,7 +59,9 @@ String? routeRedirect(
       SessionPhase.unauthenticated => '/welcome',
       SessionPhase.onboarding => '/onboarding',
       SessionPhase.restricted || SessionPhase.error => '/status',
-      SessionPhase.ready => homePath(session.snapshot!.account.primaryRoleLabel!),
+      SessionPhase.ready => homePath(
+        session.snapshot!.account.primaryRoleLabel!,
+      ),
     };
   }
   final destination = switch (session.phase) {

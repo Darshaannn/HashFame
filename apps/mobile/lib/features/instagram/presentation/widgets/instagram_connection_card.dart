@@ -128,9 +128,7 @@ class _InstagramConnectionCardState
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               backgroundColor: AppColors.success,
-              content: Text(
-                'Sample Instagram profile loaded.',
-              ),
+              content: Text('Sample Instagram profile loaded.'),
             ),
           );
         }
@@ -181,9 +179,7 @@ class _InstagramConnectionCardState
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Disconnect Instagram?'),
-        content: const Text(
-          'Remove this sample connection from the demo?',
-        ),
+        content: const Text('Remove this sample connection from the demo?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
