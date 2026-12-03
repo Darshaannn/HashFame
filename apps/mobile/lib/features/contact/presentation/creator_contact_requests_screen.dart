@@ -22,6 +22,7 @@ class _CreatorContactRequestsScreenState
   late TabController _tabController;
   List<CreatorContactRequest> _requests = [];
   Map<String, PrivateQuotation?> _quotationsByRequestId = {};
+  Set<String> _failedQuotationIds = {};
   bool _loading = true;
 
   @override
@@ -47,6 +48,7 @@ class _CreatorContactRequestsScreenState
         creatorId: creatorId,
       );
       final quotationMap = <String, PrivateQuotation?>{};
+      final failedIds = <String>{};
       final quotationRequests = requests
           .where((r) => r.requestType == ContactRequestType.requestQuotation)
           .toList();
@@ -55,7 +57,7 @@ class _CreatorContactRequestsScreenState
           try {
             quotationMap[r.id] = await repo.getPrivateQuotation(r.id);
           } catch (_) {
-            quotationMap[r.id] = null;
+            failedIds.add(r.id);
           }
         }),
       );
@@ -63,6 +65,7 @@ class _CreatorContactRequestsScreenState
         setState(() {
           _requests = requests;
           _quotationsByRequestId = quotationMap;
+          _failedQuotationIds = failedIds;
           _loading = false;
         });
       }
@@ -149,6 +152,7 @@ class _CreatorContactRequestsScreenState
           return _IncomingCard(
             request: req,
             existingQuotation: _quotationsByRequestId[req.id],
+            quotationFailed: _failedQuotationIds.contains(req.id),
             onRefresh: _loadRequests,
           );
         },
@@ -161,11 +165,13 @@ class _IncomingCard extends ConsumerWidget {
   const _IncomingCard({
     required this.request,
     required this.existingQuotation,
+    required this.quotationFailed,
     required this.onRefresh,
   });
 
   final CreatorContactRequest request;
   final PrivateQuotation? existingQuotation;
+  final bool quotationFailed;
   final VoidCallback onRefresh;
 
   @override
@@ -333,6 +339,18 @@ class _IncomingCard extends ConsumerWidget {
   }
 
   Widget _buildQuotationAction(BuildContext context) {
+    if (quotationFailed) {
+      return OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.error,
+          side: const BorderSide(color: AppColors.error),
+        ),
+        icon: const Icon(Icons.refresh, size: 16),
+        label: const Text('Retry Quotation'),
+        onPressed: onRefresh,
+      );
+    }
+
     final quote = existingQuotation;
     if (quote != null) {
       return OutlinedButton(
@@ -345,24 +363,32 @@ class _IncomingCard extends ConsumerWidget {
             context: context,
             builder: (ctx) => AlertDialog(
               title: const Text('Submitted Quotation'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Amount: ${quote.currency} ${quote.proposedAmount.toStringAsFixed(0)}',
-                  ),
-                  if (quote.timeline != null && quote.timeline!.isNotEmpty) ...[
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Amount: ${quote.currency} ${quote.proposedAmount.toStringAsFixed(2)}',
+                    ),
                     const SizedBox(height: 6),
-                    Text('Timeline: ${quote.timeline}'),
+                    Text('Deliverables: ${quote.deliverableDescription}'),
+                    if (quote.usageRights != null &&
+                        quote.usageRights!.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text('Usage Rights: ${quote.usageRights}'),
+                    ],
+                    if (quote.timeline != null &&
+                        quote.timeline!.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text('Timeline: ${quote.timeline}'),
+                    ],
+                    if (quote.notes != null && quote.notes!.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text('Notes: ${quote.notes}'),
+                    ],
                   ],
-                  const SizedBox(height: 6),
-                  Text('Deliverables: ${quote.deliverableDescription}'),
-                  if (quote.notes != null && quote.notes!.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    Text('Notes: ${quote.notes}'),
-                  ],
-                ],
+                ),
               ),
               actions: [
                 TextButton(

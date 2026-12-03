@@ -12,18 +12,16 @@ begin
 end;
 $$;
 
-create function pg_temp.denied(statement text, label text) returns void language plpgsql as $$
+create function pg_temp.denied_unique(statement text, label text) returns void language plpgsql as $$
 begin
   begin
     execute statement;
   exception
-    when insufficient_privilege or check_violation or invalid_parameter_value
-      or unique_violation or invalid_text_representation or foreign_key_violation
-      or raise_exception then
+    when unique_violation then
       raise notice 'PASS: %', label;
       return;
   end;
-  raise exception 'FAIL: expected rejection: %', label;
+  raise exception 'FAIL: expected unique_violation: %', label;
 end;
 $$;
 
@@ -51,9 +49,10 @@ declare
   v_conv2 uuid;
   v_before_ts timestamptz;
   v_after_ts timestamptz;
-  v_top_conv uuid;
+  v_top_before uuid;
+  v_top_after uuid;
 begin
-  -- 1. Brand sends contact requests
+  -- 1. Brand sends contact request 1
   perform set_config('role', 'authenticated', true);
   perform set_config('request.jwt.claim.sub', v_brand::text, true);
 
@@ -72,25 +71,25 @@ begin
   perform set_config('request.jwt.claim.sub', v_creator::text, true);
 
   insert into public.creator_quotations (
-    request_id, creator_id, amount, currency, deliverables_summary, timeline_days
+    request_id, creator_id, proposed_amount, currency, deliverable_description, timeline
   ) values (
-    v_req1, v_creator, 15000, 'INR', '1 Reel + 2 Stories', 5
+    v_req1, v_creator, 15000, 'INR', '1 Reel + 2 Stories', '5 days'
   );
   perform pg_temp.assert_true(
-    (select count(*) = 1 from public.creator_quotations where request_id = v_req1 and amount = 15000),
+    (select count(*) = 1 from public.creator_quotations where request_id = v_req1 and proposed_amount = 15000),
     '8. Creator submits quotation before acceptance (pending)'
   );
 
-  -- 10. Duplicate quotation rejected and original preserved
-  perform pg_temp.denied(
+  -- 10. Duplicate quotation rejected by unique constraint and original preserved
+  perform pg_temp.denied_unique(
     format(
-      'insert into public.creator_quotations (request_id, creator_id, amount, currency, deliverables_summary, timeline_days) values (%L, %L, 99999, ''INR'', ''Overwrite'', 1)',
+      'insert into public.creator_quotations (request_id, creator_id, proposed_amount, currency, deliverable_description, timeline) values (%L, %L, 99999, ''INR'', ''Overwrite'', ''1 day'')',
       v_req1, v_creator
     ),
-    '10. Duplicate quotation rejected'
+    '10. Duplicate quotation rejected with unique_violation'
   );
   perform pg_temp.assert_true(
-    (select amount = 15000 from public.creator_quotations where request_id = v_req1),
+    (select proposed_amount = 15000 from public.creator_quotations where request_id = v_req1),
     '10. Original quotation amount preserved'
   );
 
@@ -121,20 +120,25 @@ begin
 
   -- 9. Quotation AFTER acceptance
   insert into public.creator_quotations (
-    request_id, creator_id, amount, currency, deliverables_summary, timeline_days
+    request_id, creator_id, proposed_amount, currency, deliverable_description, timeline
   ) values (
-    v_req2, v_creator, 25000, 'INR', '2 Reels', 7
+    v_req2, v_creator, 25000, 'INR', '2 Reels', '7 days'
   );
   perform pg_temp.assert_true(
-    (select count(*) = 1 from public.creator_quotations where request_id = v_req2 and amount = 25000),
+    (select count(*) = 1 from public.creator_quotations where request_id = v_req2 and proposed_amount = 25000),
     '9. Creator submits quotation after acceptance'
   );
 
-  -- 4, 5, 6. Insert message -> migration 0022 trigger updates last_message_at
+  -- 7a. Deterministic ordering check BEFORE message: v_conv2 was created/touched later
+  update public.outreach_conversations set last_message_at = now() + interval '1 second' where id = v_conv2;
+  select id into v_top_before from public.outreach_conversations order by last_message_at desc nulls last limit 1;
+  perform pg_temp.assert_true(v_top_before = v_conv2, '7a. Conversation ordering has v_conv2 on top before new message');
+
+  -- 4, 5, 6. Insert message into v_conv1 -> migration 0022 trigger updates last_message_at
   select last_message_at into v_before_ts from public.outreach_conversations where id = v_conv1;
 
   insert into public.outreach_messages (conversation_id, sender_id, sender_name, content, created_at)
-  values (v_conv1, v_creator, 'Creator Beta', 'Hello Brand!', now() + interval '5 seconds');
+  values (v_conv1, v_creator, 'Creator Beta', 'Hello Brand!', now() + interval '10 seconds');
 
   select last_message_at into v_after_ts from public.outreach_conversations where id = v_conv1;
   perform pg_temp.assert_true(
@@ -142,14 +146,11 @@ begin
     '4/5/6. Migration 0022 trigger updates last_message_at on message insert'
   );
 
-  -- 7. Conversation ordering moves most recently active conversation to top
-  select id into v_top_conv
-  from public.outreach_conversations
-  order by last_message_at desc nulls last
-  limit 1;
-  perform pg_temp.assert_true(v_top_conv = v_conv1, '7. Conversation ordering moves v_conv1 to top');
+  -- 7b. Conversation ordering moves v_conv1 to top after new message
+  select id into v_top_after from public.outreach_conversations order by last_message_at desc nulls last limit 1;
+  perform pg_temp.assert_true(v_top_after = v_conv1, '7b. Conversation ordering moves v_conv1 to top after message');
 
-  -- 11. Decline & Cancel workflows
+  -- 11a. Decline workflow (completed before creating next pending request)
   perform set_config('request.jwt.claim.sub', v_brand::text, true);
   insert into public.creator_contact_requests (
     sender_user_id, sender_organization_name, recipient_creator_id,
@@ -160,6 +161,15 @@ begin
     'brand_collaboration', 'Decline test', 'pending'
   ) returning id into v_req_decline;
 
+  perform set_config('request.jwt.claim.sub', v_creator::text, true);
+  perform public.decline_contact_request(v_req_decline, 'Schedule full');
+  perform pg_temp.assert_true(
+    (select status = 'declined' from public.creator_contact_requests where id = v_req_decline),
+    '11a. Creator declines pending request'
+  );
+
+  -- 11b. Cancel workflow
+  perform set_config('request.jwt.claim.sub', v_brand::text, true);
   insert into public.creator_contact_requests (
     sender_user_id, sender_organization_name, recipient_creator_id,
     recipient_display_name, is_registered_creator, request_type,
@@ -172,14 +182,7 @@ begin
   perform public.cancel_contact_request(v_req_cancel, 'No longer needed');
   perform pg_temp.assert_true(
     (select status = 'cancelled' from public.creator_contact_requests where id = v_req_cancel),
-    '11a. Brand cancels pending request'
-  );
-
-  perform set_config('request.jwt.claim.sub', v_creator::text, true);
-  perform public.decline_contact_request(v_req_decline, 'Schedule full');
-  perform pg_temp.assert_true(
-    (select status = 'declined' from public.creator_contact_requests where id = v_req_decline),
-    '11b. Creator declines pending request'
+    '11b. Brand cancels pending request'
   );
 end $$;
 
