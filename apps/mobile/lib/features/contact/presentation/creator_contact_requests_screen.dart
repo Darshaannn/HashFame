@@ -21,6 +21,7 @@ class _CreatorContactRequestsScreenState
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   List<CreatorContactRequest> _requests = [];
+  Map<String, PrivateQuotation?> _quotationsByRequestId = {};
   bool _loading = true;
 
   @override
@@ -45,9 +46,23 @@ class _CreatorContactRequestsScreenState
       final requests = await repo.listCreatorIncomingRequests(
         creatorId: creatorId,
       );
+      final quotationMap = <String, PrivateQuotation?>{};
+      final quotationRequests = requests
+          .where((r) => r.requestType == ContactRequestType.requestQuotation)
+          .toList();
+      await Future.wait(
+        quotationRequests.map((r) async {
+          try {
+            quotationMap[r.id] = await repo.getPrivateQuotation(r.id);
+          } catch (_) {
+            quotationMap[r.id] = null;
+          }
+        }),
+      );
       if (mounted) {
         setState(() {
           _requests = requests;
+          _quotationsByRequestId = quotationMap;
           _loading = false;
         });
       }
@@ -131,7 +146,11 @@ class _CreatorContactRequestsScreenState
         separatorBuilder: (_, _) => const SizedBox(height: 12),
         itemBuilder: (ctx, i) {
           final req = list[i];
-          return _IncomingCard(request: req, onRefresh: _loadRequests);
+          return _IncomingCard(
+            request: req,
+            existingQuotation: _quotationsByRequestId[req.id],
+            onRefresh: _loadRequests,
+          );
         },
       ),
     );
@@ -139,9 +158,14 @@ class _CreatorContactRequestsScreenState
 }
 
 class _IncomingCard extends ConsumerWidget {
-  const _IncomingCard({required this.request, required this.onRefresh});
+  const _IncomingCard({
+    required this.request,
+    required this.existingQuotation,
+    required this.onRefresh,
+  });
 
   final CreatorContactRequest request;
+  final PrivateQuotation? existingQuotation;
   final VoidCallback onRefresh;
 
   @override
@@ -245,47 +269,33 @@ class _IncomingCard extends ConsumerWidget {
             ],
             const SizedBox(height: 16),
             if (request.status == ContactRequestStatus.pending) ...[
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.error,
+              Align(
+                alignment: Alignment.centerRight,
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.error,
+                      ),
+                      onPressed: () => _decline(context, ref),
+                      child: const Text('Decline'),
                     ),
-                    onPressed: () => _decline(context, ref),
-                    child: const Text('Decline'),
-                  ),
-                  const SizedBox(width: 8),
-                  if (request.requestType ==
-                      ContactRequestType.requestQuotation)
+                    if (request.requestType ==
+                        ContactRequestType.requestQuotation)
+                      _buildQuotationAction(context),
                     ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.burgundy,
+                        backgroundColor: AppColors.success,
                         foregroundColor: AppColors.white,
                       ),
-                      onPressed: () {
-                        showDialog<void>(
-                          context: context,
-                          builder: (ctx) => SubmitQuotationDialog(
-                            requestId: request.id,
-                            senderOrganizationName:
-                                request.senderOrganizationName,
-                            campaignName: request.campaignName,
-                          ),
-                        ).then((_) => onRefresh());
-                      },
-                      child: const Text('Submit Quotation'),
+                      onPressed: () => _accept(context, ref),
+                      child: const Text('Accept & Chat'),
                     ),
-                  const SizedBox(width: 8),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.success,
-                      foregroundColor: AppColors.white,
-                    ),
-                    onPressed: () => _accept(context, ref),
-                    child: const Text('Accept & Chat'),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ] else if (request.status == ContactRequestStatus.accepted &&
                 request.conversationId != null) ...[
@@ -298,24 +308,7 @@ class _IncomingCard extends ConsumerWidget {
                   children: [
                     if (request.requestType ==
                         ContactRequestType.requestQuotation)
-                      OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.burgundy,
-                          side: const BorderSide(color: AppColors.burgundy),
-                        ),
-                        onPressed: () {
-                          showDialog<void>(
-                            context: context,
-                            builder: (ctx) => SubmitQuotationDialog(
-                              requestId: request.id,
-                              senderOrganizationName:
-                                  request.senderOrganizationName,
-                              campaignName: request.campaignName,
-                            ),
-                          ).then((_) => onRefresh());
-                        },
-                        child: const Text('Submit Quotation'),
-                      ),
+                      _buildQuotationAction(context),
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.burgundy,
@@ -336,6 +329,70 @@ class _IncomingCard extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildQuotationAction(BuildContext context) {
+    final quote = existingQuotation;
+    if (quote != null) {
+      return OutlinedButton(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.burgundy,
+          side: const BorderSide(color: AppColors.burgundy),
+        ),
+        onPressed: () {
+          showDialog<void>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('Submitted Quotation'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Amount: ${quote.currency} ${quote.proposedAmount.toStringAsFixed(0)}',
+                  ),
+                  if (quote.timeline != null && quote.timeline!.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text('Timeline: ${quote.timeline}'),
+                  ],
+                  const SizedBox(height: 6),
+                  Text('Deliverables: ${quote.deliverableDescription}'),
+                  if (quote.notes != null && quote.notes!.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text('Notes: ${quote.notes}'),
+                  ],
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text('Close'),
+                ),
+              ],
+            ),
+          );
+        },
+        child: const Text('View Quotation'),
+      );
+    }
+
+    return ElevatedButton(
+      style: ElevatedButton.styleFrom(
+        backgroundColor: AppColors.burgundy,
+        foregroundColor: AppColors.white,
+      ),
+      onPressed: () {
+        showDialog<void>(
+          context: context,
+          builder: (ctx) => SubmitQuotationDialog(
+            requestId: request.id,
+            senderOrganizationName: request.senderOrganizationName,
+            campaignName: request.campaignName,
+          ),
+        ).then((_) => onRefresh());
+      },
+      child: const Text('Submit Quotation'),
     );
   }
 
