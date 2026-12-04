@@ -46,28 +46,35 @@ declare
   v_rel_a_id uuid;
   v_rel_b_id uuid;
   v_count int;
+  v_rows int;
   v_status text;
 begin
-  -- Seed auth.users (minimal columns) & active public.profiles
+  -- Seed auth.users (0003 trigger auto-creates public.profiles)
   insert into auth.users (id, email)
   values
     (v_creator_id, 'creator_0023_test@example.invalid'),
     (v_agency_a_user, 'agency_a_0023_test@example.invalid'),
     (v_agency_b_user, 'agency_b_0023_test@example.invalid');
 
-  insert into public.profiles (id, display_name, account_state)
-  values
-    (v_creator_id, 'Test Creator 0023', 'active'),
-    (v_agency_a_user, 'Agency A Member', 'active'),
-    (v_agency_b_user, 'Agency B Member', 'active');
+  update public.profiles
+  set display_name = 'Test Creator 0023', account_state = 'active'
+  where id = v_creator_id;
 
-  insert into public.creator_profiles (user_id, stage_name)
+  update public.profiles
+  set display_name = 'Agency A Member', account_state = 'active'
+  where id = v_agency_a_user;
+
+  update public.profiles
+  set display_name = 'Agency B Member', account_state = 'active'
+  where id = v_agency_b_user;
+
+  insert into public.creator_profiles (user_id, professional_name)
   values (v_creator_id, 'Test Creator 0023');
 
-  insert into public.organizations (id, name, organization_type)
+  insert into public.organizations (id, name, type, created_by)
   values
-    (v_org_a_id, 'Agency Alpha', 'agency'),
-    (v_org_b_id, 'Agency Beta', 'agency');
+    (v_org_a_id, 'Agency Alpha', 'agency', v_agency_a_user),
+    (v_org_b_id, 'Agency Beta', 'agency', v_agency_b_user);
 
   insert into public.organization_memberships (organization_id, user_id, membership_role, membership_status)
   values
@@ -107,6 +114,10 @@ begin
   update public.agency_creator_relationships
   set status = 'accepted'
   where id = v_rel_a_id;
+  get diagnostics v_rows = row_count;
+  if v_rows <> 1 then
+    raise exception 'Expected 1 row updated on accept, got %', v_rows;
+  end if;
 
   select status into v_status from public.agency_creator_relationships where id = v_rel_a_id;
   if v_status <> 'accepted' then
@@ -140,6 +151,14 @@ begin
   update public.agency_creator_relationships
   set status = 'declined'
   where id = v_rel_b_id;
+  get diagnostics v_rows = row_count;
+  if v_rows <> 1 then
+    raise exception 'Expected 1 row updated on decline, got %', v_rows;
+  end if;
+  select status into v_status from public.agency_creator_relationships where id = v_rel_b_id;
+  if v_status <> 'declined' then
+    raise exception 'Expected declined status, got %', v_status;
+  end if;
 
   -- H) Re-invitation after decline succeeds, and Agency B cancels (status = 'cancelled') preserving history
   perform set_config('request.jwt.claims', json_build_object('sub', v_agency_b_user::text, 'role', 'authenticated')::text, true);
@@ -150,6 +169,14 @@ begin
   update public.agency_creator_relationships
   set status = 'cancelled'
   where id = v_rel_b_id;
+  get diagnostics v_rows = row_count;
+  if v_rows <> 1 then
+    raise exception 'Expected 1 row updated on cancel, got %', v_rows;
+  end if;
+  select status into v_status from public.agency_creator_relationships where id = v_rel_b_id;
+  if v_status <> 'cancelled' then
+    raise exception 'Expected cancelled status, got %', v_status;
+  end if;
 
   -- Verify DELETE is blocked to preserve invitation history
   begin
@@ -175,6 +202,14 @@ begin
   update public.agency_creator_relationships
   set status = 'revoked'
   where id = v_rel_a_id;
+  get diagnostics v_rows = row_count;
+  if v_rows <> 1 then
+    raise exception 'Expected 1 row updated on revoke, got %', v_rows;
+  end if;
+  select status into v_status from public.agency_creator_relationships where id = v_rel_a_id;
+  if v_status <> 'revoked' then
+    raise exception 'Expected revoked status, got %', v_status;
+  end if;
 
   insert into public.agency_creator_relationships (organization_id, creator_id, invited_by)
   values (v_org_a_id, v_creator_id, v_agency_a_user);

@@ -116,5 +116,6 @@ create policy agency_creator_update
     and private.is_active()
   );
 
+revoke delete on public.agency_creator_relationships from authenticated;
 grant select, insert, update
   on public.agency_creator_relationships to authenticated;
