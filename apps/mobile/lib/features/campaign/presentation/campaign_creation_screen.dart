@@ -7,7 +7,6 @@ import '../../../core/design_system/components.dart';
 import '../../../core/design_system/tokens.dart';
 import '../../assistant/domain/assistant_service.dart';
 import '../../assistant/presentation/assistant_modal_sheet.dart';
-import '../../auth/presentation/session_controller.dart';
 import '../domain/campaign.dart';
 import 'campaign_controller.dart';
 
@@ -113,8 +112,8 @@ class _CampaignCreationScreenState
   }
 
   Future<void> _saveDraft() async {
-    final accountId = ref.read(sessionProvider).snapshot?.account.id;
-    if (accountId == null) return;
+    final orgId = await ref.read(activeOrganizationIdProvider.future);
+    if (orgId == null) return;
 
     final slots = int.tryParse(_slotsController.text.trim()) ?? 1;
     final budgetMin = double.tryParse(_budgetMinController.text.trim());
@@ -125,7 +124,7 @@ class _CampaignCreationScreenState
       final created = await ref
           .read(campaignActionControllerProvider.notifier)
           .createDraft(
-            organizationId: accountId,
+            organizationId: orgId,
             title: _titleController.text.trim().isEmpty
                 ? 'Untitled Campaign'
                 : _titleController.text.trim(),

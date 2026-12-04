@@ -51,10 +51,9 @@ class NavigationHistoryManager with ChangeNotifier {
     notifyListeners();
   }
 
-  /// Checks if a path is considered a role or demo root screen.
+  /// Checks if a path is considered a root screen.
   static bool isRootPath(String path) {
-    return path == '/demo' ||
-        path == '/welcome' ||
+    return path == '/welcome' ||
         path == '/roles' ||
         path == '/home/creator' ||
         path == '/home/brand_marketer' ||

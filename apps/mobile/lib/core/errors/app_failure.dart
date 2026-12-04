@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kDebugMode, debugPrint;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
@@ -77,4 +78,11 @@ AppFailure mapFailure(Object error) {
     return AppFailure(FailureKind.server);
   }
   return AppFailure(FailureKind.unknown);
+}
+
+/// Log only the operation and error class/code. Never log request data.
+void logReadFailure(String operation, Object error) {
+  if (!kDebugMode) return;
+  final code = error is PostgrestException ? error.code : null;
+  debugPrint('[GGs] $operation ${error.runtimeType} ${code ?? ''}');
 }

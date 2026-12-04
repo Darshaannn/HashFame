@@ -5,15 +5,35 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/providers.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/telemetry/analytics_service.dart';
+import '../../auth/presentation/session_controller.dart';
 import '../domain/campaign.dart';
 import '../domain/campaign_application.dart';
 import '../domain/campaign_opportunity_item.dart';
+
+/// Resolves the active organization ID from `organization_memberships` for the
+/// authenticated user.
+final activeOrganizationIdProvider = FutureProvider.autoDispose<String?>((
+  ref,
+) async {
+  final accountId = ref.watch(sessionProvider).snapshot?.account.id;
+  if (accountId == null) return null;
+  return ref
+      .watch(campaignRepositoryProvider)
+      .resolveActiveOrganizationId(accountId);
+});
 
 // Brand Campaign Listing
 final organizationCampaignsProvider = FutureProvider.autoDispose
     .family<List<Campaign>, String>((ref, organizationId) async {
       final repo = ref.watch(campaignRepositoryProvider);
-      return repo.listOrganizationCampaigns(organizationId: organizationId);
+      try {
+        return await repo.listOrganizationCampaigns(
+          organizationId: organizationId,
+        );
+      } catch (error) {
+        logReadFailure('organization campaigns', error);
+        rethrow;
+      }
     });
 
 // Single Campaign Details

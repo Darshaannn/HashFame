@@ -392,6 +392,37 @@ class DemoAgencyRepository implements AgencyRepository {
   final DemoStore store;
 
   @override
+  Future<List<CreatorDiscoveryItem>> getManagedTalent({
+    required String organizationId,
+  }) async => const [];
+
+  @override
+  Future<List<AgencyRelationship>> getPendingInvitationsForAgency({
+    required String organizationId,
+  }) async => const [];
+
+  @override
+  Future<List<AgencyRelationship>> getPendingInvitationsForCreator({
+    required String creatorId,
+  }) async => const [];
+
+  @override
+  Future<void> inviteCreator({
+    required String organizationId,
+    required String creatorId,
+    String? notes,
+  }) async {}
+
+  @override
+  Future<void> respondToInvitation({
+    required String relationshipId,
+    required bool accept,
+  }) async {}
+
+  @override
+  Future<void> endRepresentation({required String relationshipId}) async {}
+
+  @override
   Future<AgencyProfile> getProfile({String? userId}) async =>
       store.agencyProfile;
 
@@ -751,6 +782,10 @@ class DemoShortlistRepository implements ShortlistRepository {
 class DemoCampaignRepository implements CampaignRepository {
   DemoCampaignRepository(this.store);
   final DemoStore store;
+
+  @override
+  Future<String?> resolveActiveOrganizationId(String accountId) async =>
+      accountId;
 
   @override
   Future<Campaign> createDraft({

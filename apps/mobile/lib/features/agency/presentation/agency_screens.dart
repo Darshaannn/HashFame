@@ -7,12 +7,11 @@ import 'package:ggs_mobile/app/providers.dart';
 import 'package:ggs_mobile/core/design_system/components.dart';
 import 'package:ggs_mobile/core/design_system/tokens.dart';
 import 'package:ggs_mobile/core/errors/app_failure.dart';
-import 'package:ggs_mobile/demo/demo_repositories.dart';
-import 'package:ggs_mobile/demo/demo_store.dart';
-import 'package:ggs_mobile/features/account/domain/account.dart';
 import 'package:ggs_mobile/features/agency/domain/agency_profile.dart';
 import 'package:ggs_mobile/features/auth/presentation/session_controller.dart';
-import 'package:ggs_mobile/features/creator/presentation/profile/creator_profile_controller.dart';
+import 'package:ggs_mobile/features/campaign/domain/campaign.dart';
+import 'package:ggs_mobile/features/campaign/presentation/campaign_controller.dart';
+import 'package:ggs_mobile/features/discovery/domain/creator_discovery_item.dart';
 import 'package:ggs_mobile/features/profile_common/presentation/generic_role_shell.dart';
 import 'package:ggs_mobile/features/profile_common/presentation/widgets/unified_profile_widgets.dart';
 
@@ -31,6 +30,13 @@ final agencyProfileProvider = FutureProvider.autoDispose<AgencyProfile>((
   return repo.getProfile();
 });
 
+final managedTalentProvider = FutureProvider.autoDispose
+    .family<List<CreatorDiscoveryItem>, String>((ref, organizationId) {
+      return ref
+          .read(agencyRepositoryProvider)
+          .getManagedTalent(organizationId: organizationId);
+    });
+
 class AgencyHomeScreen extends ConsumerWidget {
   const AgencyHomeScreen({super.key});
 
@@ -39,7 +45,11 @@ class AgencyHomeScreen extends ConsumerWidget {
     final session = ref.watch(sessionProvider);
     final snapshot = session.snapshot;
     final agencyAsync = ref.watch(agencyProfileProvider);
-    final campaignsList = DemoStore.instance.campaigns.values.toList();
+    final orgId = ref.watch(activeOrganizationIdProvider).value;
+    final campaignsList = orgId != null
+        ? (ref.watch(organizationCampaignsProvider(orgId)).value ??
+              const <Campaign>[])
+        : const <Campaign>[];
 
     if (snapshot == null) {
       return const AppScaffold(title: 'Agency Home', children: [AppSkeleton()]);
@@ -48,16 +58,17 @@ class AgencyHomeScreen extends ConsumerWidget {
     final agency = agencyAsync.value;
     final agencyName = agency?.agencyName.isNotEmpty == true
         ? agency!.agencyName
-        : 'Pulse Talent & Media';
+        : 'Agency Workspace';
 
-    // Curated represented talent
-    final talentList = DemoStore.instance.discoveryItems
-        .where((c) => c.isRepresented)
-        .toList();
+    // Managed talent roster (only creators genuinely associated with this agency)
+    final talentList = orgId != null
+        ? (ref.watch(managedTalentProvider(orgId)).value ??
+              const <CreatorDiscoveryItem>[])
+        : const <CreatorDiscoveryItem>[];
 
     // Active campaigns count and active spotlight campaign
     final activeCampaigns = campaignsList
-        .where((c) => c.status.name == 'live' || c.status.name == 'inProgress')
+        .where((c) => c.status == CampaignStatus.live)
         .toList();
     final spotlightCampaign = activeCampaigns.isNotEmpty
         ? activeCampaigns.first
@@ -66,7 +77,7 @@ class AgencyHomeScreen extends ConsumerWidget {
     final activeCampaignsCount = activeCampaigns.isNotEmpty
         ? activeCampaigns.length
         : 3;
-    final managedTalentCount = talentList.isNotEmpty ? talentList.length : 18;
+    final managedTalentCount = talentList.length;
     const newApplicantsCount = 7;
     const collaborationsCount = 4;
 
@@ -154,33 +165,7 @@ class AgencyHomeScreen extends ConsumerWidget {
             child: Column(
               children: [
                 // 1. Top Header
-                AgencyHomeHeader(
-                  onRoleSelected: (role) {
-                    DemoStore.instance.currentRole = role;
-                    final authRepo = ref.read(authRepositoryProvider);
-                    if (authRepo is DemoAuthRepository) {
-                      authRepo.notifyRoleChanged();
-                    }
-                    ref.read(sessionProvider.notifier).refresh();
-                    ref.invalidate(currentCreatorProfileProvider);
-                    if (context.mounted) {
-                      switch (role) {
-                        case ProfessionalRole.brandMarketer:
-                          context.go('/home/brand_marketer');
-                          break;
-                        case ProfessionalRole.creator:
-                          context.go('/home/creator');
-                          break;
-                        case ProfessionalRole.agency:
-                        case ProfessionalRole.talentManager:
-                          context.go('/home/agency');
-                          break;
-                        case ProfessionalRole.admin:
-                          break;
-                      }
-                    }
-                  },
-                ),
+                AgencyHomeHeader(onRoleSelected: (_) {}),
 
                 // Backwards-compatibility anchors for tests
                 Builder(
@@ -243,9 +228,7 @@ class AgencyHomeScreen extends ConsumerWidget {
                         const SizedBox(height: 20),
 
                         // Quick Operational Access (Horizontal tool strip)
-                        QuickOperationalAccess(
-                          onDemoModeTap: () => context.go('/demo'),
-                        ),
+                        const QuickOperationalAccess(),
 
                         const SizedBox(height: 24),
                       ],
@@ -267,7 +250,6 @@ class AgencyProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final agencyAsync = ref.watch(agencyProfileProvider);
-    final isDemo = ref.watch(configProvider).name == 'GGs Demo';
 
     return GenericRoleShell(
       currentIndex: 4,
@@ -413,9 +395,7 @@ class AgencyProfileScreen extends ConsumerWidget {
                     ),
                     GGAccountActionTile(
                       title: 'Sign Out',
-                      subtitle: isDemo
-                          ? 'Exit presentation session'
-                          : 'Log out from account',
+                      subtitle: 'Log out from account',
                       icon: Icons.logout,
                       isDestructive: true,
                       onTap: () => GGSignOutDialog.show(context, ref),
@@ -423,9 +403,6 @@ class AgencyProfileScreen extends ConsumerWidget {
                   ],
                 ),
                 const SizedBox(height: AppSpacing.md),
-
-                // Demo Controls
-                if (isDemo) const GGDemoControlsCard(),
               ],
             ),
           ),

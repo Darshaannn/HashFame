@@ -35,7 +35,8 @@ android {
                 dimension = "environment"
                 applicationIdSuffix = ".$environment"
                 manifestPlaceholders["authScheme"] = "com.ggs.mobile.$environment"
-                manifestPlaceholders["appLabel"] = providers.gradleProperty("appName").getOrElse("GGs")
+                val baseLabel = providers.gradleProperty("appName").getOrElse("GGs")
+                manifestPlaceholders["appLabel"] = if (environment == "staging") "$baseLabel Staging" else baseLabel
                 manifestPlaceholders["allowCleartext"] = if (environment == "local") "true" else "false"
             }
         }

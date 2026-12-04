@@ -9,6 +9,19 @@ class SupabaseCampaignDataSource {
   const SupabaseCampaignDataSource(this.client);
   final SupabaseClient client;
 
+  Future<String?> resolveActiveOrganizationId(String accountId) async {
+    final rows = await client
+        .from('organization_memberships')
+        .select('organization_id')
+        .eq('user_id', accountId)
+        .eq('membership_status', 'active')
+        .limit(1);
+    if ((rows as List).isNotEmpty) {
+      return rows.first['organization_id'] as String?;
+    }
+    return null;
+  }
+
   Future<Campaign> createDraft({
     required String organizationId,
     required String title,
@@ -857,6 +870,10 @@ class SupabaseCampaignDataSource {
 class CampaignRepositoryImpl implements CampaignRepository {
   const CampaignRepositoryImpl(this.dataSource);
   final SupabaseCampaignDataSource dataSource;
+
+  @override
+  Future<String?> resolveActiveOrganizationId(String accountId) =>
+      dataSource.resolveActiveOrganizationId(accountId);
 
   @override
   Future<Campaign> createDraft({

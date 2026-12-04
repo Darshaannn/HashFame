@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/design_system/components.dart';
 import '../../../core/design_system/tokens.dart';
+import '../../../core/errors/app_failure.dart';
 import '../../auth/presentation/session_controller.dart';
 import '../domain/campaign.dart';
 import 'campaign_controller.dart';
@@ -20,7 +21,28 @@ class BrandCampaignsScreen extends ConsumerWidget {
       );
     }
 
-    final campaignsAsync = ref.watch(organizationCampaignsProvider(accountId));
+    final orgIdAsync = ref.watch(activeOrganizationIdProvider);
+    final orgId = orgIdAsync.value;
+    if (orgIdAsync.isLoading) {
+      return const Scaffold(body: Center(child: AppLoader()));
+    }
+    if (orgId == null) {
+      return Scaffold(
+        appBar: const GGPageAppBar(
+          title: 'Brand Campaigns',
+          fallbackPath: '/home/brand_marketer',
+        ),
+        body: Center(
+          child: AppEmptyState(
+            title: 'No active organization',
+            message:
+                'Complete organization setup to create and manage campaigns.',
+          ),
+        ),
+      );
+    }
+
+    final campaignsAsync = ref.watch(organizationCampaignsProvider(orgId));
 
     return Scaffold(
       appBar: GGPageAppBar(
@@ -38,9 +60,8 @@ class BrandCampaignsScreen extends ConsumerWidget {
         loading: () => const Center(child: AppLoader()),
         error: (e, _) => Center(
           child: AppErrorState(
-            message: e.toString(),
-            onRetry: () =>
-                ref.invalidate(organizationCampaignsProvider(accountId)),
+            message: mapFailure(e).message,
+            onRetry: () => ref.invalidate(organizationCampaignsProvider(orgId)),
           ),
         ),
         data: (campaigns) {
