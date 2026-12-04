@@ -16,6 +16,8 @@ class CampaignOpportunitySearchResult {
 
 abstract interface class CampaignRepository {
   // Brand / Agency Operations
+  Future<String?> resolveActiveOrganizationId(String accountId);
+
   Future<Campaign> createDraft({
     required String organizationId,
     required String title,

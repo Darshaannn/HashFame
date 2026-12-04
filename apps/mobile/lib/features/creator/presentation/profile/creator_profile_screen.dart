@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:ggs_mobile/app/providers.dart';
 import 'package:ggs_mobile/core/design_system/components.dart';
 import 'package:ggs_mobile/core/design_system/tokens.dart';
 import 'package:ggs_mobile/core/errors/app_failure.dart';
@@ -31,7 +30,6 @@ class CreatorProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isOwn = userId == null;
-    final isDemo = ref.watch(configProvider).name == 'GGs Demo';
     final profileAsync = isOwn
         ? ref.watch(currentCreatorProfileProvider)
         : ref.watch(creatorProfileProvider(userId));
@@ -227,9 +225,7 @@ class CreatorProfileScreen extends ConsumerWidget {
                 ),
                 GGAccountActionTile(
                   title: 'Sign Out',
-                  subtitle: isDemo
-                      ? 'Exit presentation session'
-                      : 'Log out from account',
+                  subtitle: 'Log out from account',
                   icon: Icons.logout,
                   isDestructive: true,
                   onTap: () => GGSignOutDialog.show(context, ref),
@@ -237,7 +233,6 @@ class CreatorProfileScreen extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: AppSpacing.md),
-            if (isDemo) const GGDemoControlsCard(),
           ],
         ],
       ),

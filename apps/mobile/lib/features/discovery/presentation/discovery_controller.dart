@@ -117,6 +117,7 @@ class DiscoveryController extends Notifier<DiscoveryState> {
             .read(analyticsProvider)
             .event(AnalyticsEvent.creatorSearchPerformed);
       } catch (e) {
+        logReadFailure('creator discovery', e);
         state = state.copyWith(isLoading: false, error: mapFailure(e).message);
       }
     } else {
@@ -135,6 +136,7 @@ class DiscoveryController extends Notifier<DiscoveryState> {
           nextOffset: result.nextOffset ?? (state.nextOffset + 20),
         );
       } catch (e) {
+        logReadFailure('creator discovery', e);
         state = state.copyWith(
           isLoadingMore: false,
           error: mapFailure(e).message,

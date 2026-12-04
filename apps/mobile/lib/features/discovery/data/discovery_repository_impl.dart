@@ -1,5 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/errors/app_failure.dart';
 import '../../creator/domain/creator_profile.dart';
 import '../../creator/domain/rate_card.dart';
 import '../../creator/domain/social_account.dart';
@@ -122,8 +123,10 @@ class SupabaseDiscoveryDataSource {
           items.add(item);
         }
       }
-    } catch (_) {
-      // Graceful fallback if table is still synchronizing
+    } catch (error) {
+      logReadFailure('creator directory', error);
+      // A failed directory read must not look like a successful empty search.
+      if (items.isEmpty) rethrow;
     }
 
     final hasMore = items.length > limit;

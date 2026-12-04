@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import '../core/config/app_config.dart';
 import 'navigation_history.dart';
 import '../core/design_system/gallery_screen.dart';
-import '../demo/demo_launcher_screen.dart';
 import '../features/account/domain/account.dart';
 import '../features/account/presentation/account_screens.dart';
 import '../features/activity/presentation/activity_screen.dart';
@@ -51,23 +50,11 @@ String? routeRedirect(
   String path, {
   ProfessionalRole? selectedRole,
   bool galleryAllowed = false,
-  bool demoAllowed = false,
 }) {
-  if (path == '/demo' && !demoAllowed) {
-    return switch (session.phase) {
-      SessionPhase.loading => '/startup',
-      SessionPhase.unauthenticated => '/welcome',
-      SessionPhase.onboarding => '/onboarding',
-      SessionPhase.restricted || SessionPhase.error => '/status',
-      SessionPhase.ready => homePath(
-        session.snapshot!.account.primaryRoleLabel!,
-      ),
-    };
-  }
   final destination = switch (session.phase) {
-    SessionPhase.loading => path == '/demo' ? '/demo' : '/startup',
+    SessionPhase.loading => '/startup',
     SessionPhase.unauthenticated =>
-      ['/welcome', '/roles', '/demo'].contains(path) ||
+      ['/welcome', '/roles'].contains(path) ||
               (path == '/auth' && selectedRole != null)
           ? path
           : '/welcome',
@@ -75,7 +62,6 @@ String? routeRedirect(
     SessionPhase.restricted || SessionPhase.error => '/status',
     SessionPhase.ready =>
       (path == homePath(session.snapshot!.account.primaryRoleLabel!) ||
-              path == '/demo' ||
               path == '/profile' ||
               path.startsWith('/profile/edit') ||
               path == '/discover' ||
@@ -112,28 +98,26 @@ class RouterRefresh extends ChangeNotifier {
 
 final routerProvider = Provider<GoRouter>((ref) {
   final refresh = RouterRefresh();
-  ref.listen(sessionProvider, (_, next) => refresh.refresh());
+  ref.listen(sessionProvider, (previous, next) {
+    if (next.phase == SessionPhase.unauthenticated ||
+        previous?.snapshot?.account.id != next.snapshot?.account.id) {
+      NavigationHistoryManager.instance.clear();
+    }
+    refresh.refresh();
+  });
   ref.listen(selectedRoleProvider, (_, next) => refresh.refresh());
   final router = GoRouter(
-    initialLocation: ref.read(configProvider).name == 'GGs Demo'
-        ? '/demo'
-        : '/startup',
+    initialLocation: '/startup',
     refreshListenable: refresh,
     redirect: (_, state) => routeRedirect(
       ref.read(sessionProvider),
       state.uri.path,
       selectedRole: ref.read(selectedRoleProvider),
-      demoAllowed: ref.read(configProvider).name == 'GGs Demo',
       galleryAllowed:
           ref.read(configProvider).environment != AppEnvironment.production,
     ),
     observers: [NavigationHistoryObserver()],
     routes: [
-      GoRoute(
-        path: '/demo',
-        name: 'demo_launcher',
-        builder: (_, state) => const DemoLauncherScreen(),
-      ),
       GoRoute(
         path: '/welcome',
         name: 'welcome',

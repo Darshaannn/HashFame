@@ -4,9 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/design_system/tokens.dart';
 
 class QuickOperationalAccess extends StatelessWidget {
-  const QuickOperationalAccess({super.key, this.onDemoModeTap});
-
-  final VoidCallback? onDemoModeTap;
+  const QuickOperationalAccess({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -50,17 +48,6 @@ class QuickOperationalAccess extends StatelessWidget {
         label: 'Settings',
         icon: Icons.settings_outlined,
         onTap: () => context.push('/settings'),
-      ),
-      _OperationalAction(
-        label: 'Demo\nMode',
-        icon: Icons.swap_horiz_rounded,
-        onTap: () {
-          if (onDemoModeTap != null) {
-            onDemoModeTap!();
-          } else {
-            context.go('/demo');
-          }
-        },
       ),
     ];
 

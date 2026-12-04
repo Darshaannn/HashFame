@@ -1,3 +1,4 @@
+import 'package:ggs_mobile/features/account/domain/account.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ggs_mobile/app/router.dart';
 import 'package:ggs_mobile/features/auth/presentation/session_controller.dart';
@@ -23,8 +24,26 @@ void main() {
     expect(routeRedirect(signedOut, '/demo'), '/welcome');
   });
 
-  test('the presentation build can still show its role selector', () {
-    expect(routeRedirect(loading, '/demo', demoAllowed: true), isNull);
-    expect(routeRedirect(signedOut, '/demo', demoAllowed: true), isNull);
+  test('a retired launcher link respects the authenticated account role', () {
+    final now = DateTime.utc(2026);
+    for (final role in [
+      ProfessionalRole.brandMarketer,
+      ProfessionalRole.creator,
+      ProfessionalRole.agency,
+    ]) {
+      final account = Account(
+        id: 'test-user',
+        displayName: 'Test',
+        primaryRoleLabel: role,
+        accountState: AccountState.active,
+        updatedAt: now,
+      );
+      final ready = SessionState(
+        SessionPhase.ready,
+        snapshot: AccountSnapshot(account, fetchedAt: now),
+      );
+      expect(routeRedirect(ready, '/demo'), homePath(role));
+      expect(routeRedirect(ready, homePath(role)), isNull);
+    }
   });
 }

@@ -140,7 +140,6 @@ class BrandProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final brandAsync = ref.watch(brandProfileProvider);
-    final isDemo = ref.watch(configProvider).name == 'GGs Demo';
 
     return BrandShell(
       currentIndex: 4,
@@ -296,9 +295,7 @@ class BrandProfileScreen extends ConsumerWidget {
                     ),
                     GGAccountActionTile(
                       title: 'Sign Out',
-                      subtitle: isDemo
-                          ? 'Exit presentation session'
-                          : 'Log out from account',
+                      subtitle: 'Log out from account',
                       icon: Icons.logout,
                       isDestructive: true,
                       onTap: () => GGSignOutDialog.show(context, ref),
@@ -306,9 +303,6 @@ class BrandProfileScreen extends ConsumerWidget {
                   ],
                 ),
                 const SizedBox(height: AppSpacing.md),
-
-                // Demo Controls
-                if (isDemo) const GGDemoControlsCard(),
               ],
             ),
           ),

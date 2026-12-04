@@ -68,23 +68,17 @@ void main() {
   });
 
   group('Navigation & Session Flow Integration Tests', () {
-    testWidgets('Demo Launcher renders and navigates to Brand Home', (
-      tester,
-    ) async {
+    testWidgets('Signed-in brand opens its own home directly', (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.0;
       addTearDown(tester.view.resetPhysicalSize);
 
-      await tester.pumpWidget(createTestApp());
+      await tester.pumpWidget(
+        createTestApp(initialRole: ProfessionalRole.brandMarketer),
+      );
       await tester.pumpAndSettle();
 
-      expect(find.text('VIEW AS BRAND'), findsOneWidget);
-      expect(find.text('VIEW AS CREATOR'), findsOneWidget);
-      expect(find.text('View as Agency'), findsOneWidget);
-
-      await tester.tap(find.text('VIEW AS BRAND'));
-      await tester.pumpAndSettle();
-
+      expect(find.text('SELECT PRESENTATION ROLE'), findsNothing);
       expect(find.text('Brand Workspace'), findsOneWidget);
       expect(find.text('Discover Creators'), findsOneWidget);
     });
@@ -96,10 +90,9 @@ void main() {
       tester.view.devicePixelRatio = 2.0;
       addTearDown(tester.view.resetPhysicalSize);
 
-      await tester.pumpWidget(createTestApp());
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('VIEW AS BRAND'));
+      await tester.pumpWidget(
+        createTestApp(initialRole: ProfessionalRole.brandMarketer),
+      );
       await tester.pumpAndSettle();
 
       // Home Tab
@@ -130,10 +123,9 @@ void main() {
         tester.view.devicePixelRatio = 2.0;
         addTearDown(tester.view.resetPhysicalSize);
 
-        await tester.pumpWidget(createTestApp());
-        await tester.pumpAndSettle();
-
-        await tester.tap(find.text('VIEW AS CREATOR'));
+        await tester.pumpWidget(
+          createTestApp(initialRole: ProfessionalRole.creator),
+        );
         await tester.pumpAndSettle();
 
         // Home Tab
@@ -167,10 +159,9 @@ void main() {
       tester.view.devicePixelRatio = 2.0;
       addTearDown(tester.view.resetPhysicalSize);
 
-      await tester.pumpWidget(createTestApp());
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('View as Agency'));
+      await tester.pumpWidget(
+        createTestApp(initialRole: ProfessionalRole.agency),
+      );
       await tester.pumpAndSettle();
 
       // Home Tab
@@ -200,10 +191,9 @@ void main() {
         tester.view.devicePixelRatio = 2.0;
         addTearDown(tester.view.resetPhysicalSize);
 
-        await tester.pumpWidget(createTestApp());
-        await tester.pumpAndSettle();
-
-        await tester.tap(find.text('VIEW AS BRAND'));
+        await tester.pumpWidget(
+          createTestApp(initialRole: ProfessionalRole.brandMarketer),
+        );
         await tester.pumpAndSettle();
 
         // Navigate to Settings via account switcher menu
@@ -225,41 +215,39 @@ void main() {
       },
     );
 
-    testWidgets(
-      'Sign Out dialog in Demo Mode returns safely to Demo Launcher',
-      (tester) async {
-        tester.view.physicalSize = const Size(1080, 2400);
-        tester.view.devicePixelRatio = 2.0;
-        addTearDown(tester.view.resetPhysicalSize);
+    testWidgets('Sign out ends the session and returns to welcome', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.resetPhysicalSize);
 
-        await tester.pumpWidget(createTestApp());
-        await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        createTestApp(initialRole: ProfessionalRole.brandMarketer),
+      );
+      await tester.pumpAndSettle();
 
-        await tester.tap(find.text('VIEW AS BRAND'));
-        await tester.pumpAndSettle();
+      // Go to Profile
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Profile'));
+      await tester.pumpAndSettle();
 
-        // Go to Profile
-        await tester.tap(find.widgetWithText(NavigationDestination, 'Profile'));
-        await tester.pumpAndSettle();
+      // Scroll to ensure Sign Out is visible if necessary
+      final signOutTile = find.widgetWithText(ListTile, 'Sign Out');
+      await tester.ensureVisible(signOutTile);
+      await tester.tap(signOutTile);
+      await tester.pumpAndSettle();
 
-        // Scroll to ensure Sign Out is visible if necessary
-        final signOutTile = find.widgetWithText(ListTile, 'Sign Out');
-        await tester.ensureVisible(signOutTile);
-        await tester.tap(signOutTile);
-        await tester.pumpAndSettle();
+      // Sign Out Confirmation Dialog
+      expect(find.text('Sign out?'), findsOneWidget);
 
-        // Sign Out Confirmation Dialog
-        expect(find.text('Leave this demo role?'), findsOneWidget);
+      // Tap Confirm Sign Out
+      await tester.tap(find.widgetWithText(FilledButton, 'Sign Out'));
+      await tester.pumpAndSettle();
 
-        // Tap Confirm Sign Out
-        await tester.tap(find.byType(FilledButton).last);
-        await tester.pumpAndSettle();
-
-        // Returned to Demo Launcher
-        expect(find.text('VIEW AS BRAND'), findsOneWidget);
-        expect(find.text('VIEW AS CREATOR'), findsOneWidget);
-      },
-    );
+      expect(find.text('Get started or sign in'), findsOneWidget);
+      expect(find.text('SELECT PRESENTATION ROLE'), findsNothing);
+      expect(find.text('Brand Workspace'), findsNothing);
+    });
 
     testWidgets(
       'Secondary subpages have BackButton with accessible touch targets',
@@ -268,10 +256,9 @@ void main() {
         tester.view.devicePixelRatio = 2.0;
         addTearDown(tester.view.resetPhysicalSize);
 
-        await tester.pumpWidget(createTestApp());
-        await tester.pumpAndSettle();
-
-        await tester.tap(find.text('VIEW AS BRAND'));
+        await tester.pumpWidget(
+          createTestApp(initialRole: ProfessionalRole.brandMarketer),
+        );
         await tester.pumpAndSettle();
 
         // Navigate to Settings via account switcher menu
@@ -296,10 +283,9 @@ void main() {
         tester.view.devicePixelRatio = 2.0;
         addTearDown(tester.view.resetPhysicalSize);
 
-        await tester.pumpWidget(createTestApp());
-        await tester.pumpAndSettle();
-
-        await tester.tap(find.text('VIEW AS BRAND'));
+        await tester.pumpWidget(
+          createTestApp(initialRole: ProfessionalRole.brandMarketer),
+        );
         await tester.pumpAndSettle();
 
         // Go to Campaigns tab
@@ -350,10 +336,9 @@ void main() {
         tester.view.devicePixelRatio = 2.0;
         addTearDown(tester.view.resetPhysicalSize);
 
-        await tester.pumpWidget(createTestApp());
-        await tester.pumpAndSettle();
-
-        await tester.tap(find.text('VIEW AS BRAND'));
+        await tester.pumpWidget(
+          createTestApp(initialRole: ProfessionalRole.brandMarketer),
+        );
         await tester.pumpAndSettle();
 
         // Switch to Creator tab
@@ -382,10 +367,9 @@ void main() {
         tester.view.devicePixelRatio = 2.0;
         addTearDown(tester.view.resetPhysicalSize);
 
-        await tester.pumpWidget(createTestApp());
-        await tester.pumpAndSettle();
-
-        await tester.tap(find.text('VIEW AS CREATOR'));
+        await tester.pumpWidget(
+          createTestApp(initialRole: ProfessionalRole.creator),
+        );
         await tester.pumpAndSettle();
 
         // Switch to Discover Work tab
@@ -416,12 +400,13 @@ void main() {
         tester.view.devicePixelRatio = 2.0;
         addTearDown(tester.view.resetPhysicalSize);
 
-        await tester.pumpWidget(createTestApp());
+        await tester.pumpWidget(
+          createTestApp(initialRole: ProfessionalRole.brandMarketer),
+        );
         await tester.pumpAndSettle();
 
         // Start at Brand Home
-        await tester.tap(find.text('VIEW AS BRAND'));
-        await tester.pumpAndSettle();
+
         expect(find.text('Brand Workspace'), findsOneWidget);
 
         // Simulate Android System Back button at root
@@ -453,12 +438,11 @@ void main() {
         tester.view.devicePixelRatio = 2.0;
         addTearDown(tester.view.resetPhysicalSize);
 
-        await tester.pumpWidget(createTestApp());
+        await tester.pumpWidget(
+          createTestApp(initialRole: ProfessionalRole.brandMarketer),
+        );
         await tester.pumpAndSettle();
 
-        // 1. Home
-        await tester.tap(find.text('VIEW AS BRAND'));
-        await tester.pumpAndSettle();
         expect(find.text('Brand Workspace'), findsOneWidget);
 
         // 2. Creator tab
@@ -493,12 +477,11 @@ void main() {
         tester.view.devicePixelRatio = 2.0;
         addTearDown(tester.view.resetPhysicalSize);
 
-        await tester.pumpWidget(createTestApp());
+        await tester.pumpWidget(
+          createTestApp(initialRole: ProfessionalRole.creator),
+        );
         await tester.pumpAndSettle();
 
-        // 1. Home
-        await tester.tap(find.text('VIEW AS CREATOR'));
-        await tester.pumpAndSettle();
         expect(find.text('Creator Home'), findsOneWidget);
 
         // 2. Discover Work tab
@@ -537,12 +520,11 @@ void main() {
         tester.view.devicePixelRatio = 2.0;
         addTearDown(tester.view.resetPhysicalSize);
 
-        await tester.pumpWidget(createTestApp());
+        await tester.pumpWidget(
+          createTestApp(initialRole: ProfessionalRole.agency),
+        );
         await tester.pumpAndSettle();
 
-        // 1. Home
-        await tester.tap(find.text('View as Agency'));
-        await tester.pumpAndSettle();
         expect(find.text('Agency Workspace'), findsOneWidget);
 
         // 2. Talent
@@ -577,10 +559,9 @@ void main() {
         tester.view.devicePixelRatio = 2.0;
         addTearDown(tester.view.resetPhysicalSize);
 
-        await tester.pumpWidget(createTestApp());
-        await tester.pumpAndSettle();
-
-        await tester.tap(find.text('VIEW AS CREATOR'));
+        await tester.pumpWidget(
+          createTestApp(initialRole: ProfessionalRole.creator),
+        );
         await tester.pumpAndSettle();
 
         // 1. Applications tab
@@ -620,11 +601,11 @@ void main() {
       tester.view.devicePixelRatio = 2.0;
       addTearDown(tester.view.resetPhysicalSize);
 
-      await tester.pumpWidget(createTestApp());
+      await tester.pumpWidget(
+        createTestApp(initialRole: ProfessionalRole.brandMarketer),
+      );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('VIEW AS BRAND'));
-      await tester.pumpAndSettle();
       expect(find.text('Brand Workspace'), findsOneWidget);
 
       // Go to settings via account switcher menu
@@ -647,12 +628,11 @@ void main() {
       tester.view.devicePixelRatio = 2.0;
       addTearDown(tester.view.resetPhysicalSize);
 
-      await tester.pumpWidget(createTestApp());
+      await tester.pumpWidget(
+        createTestApp(initialRole: ProfessionalRole.brandMarketer),
+      );
       await tester.pumpAndSettle();
 
-      // Launch as Brand
-      await tester.tap(find.text('VIEW AS BRAND'));
-      await tester.pumpAndSettle();
       expect(find.text('Brand Workspace'), findsOneWidget);
 
       // Switch to Creator via Top Banner

@@ -3,13 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/navigation_history.dart';
-import '../../../../app/providers.dart';
 import '../../../../core/design_system/components.dart';
 import '../../../../core/design_system/tokens.dart';
 import '../../../../core/errors/app_failure.dart';
-import '../../../../demo/demo_repositories.dart';
-import '../../../../demo/demo_store.dart';
-import '../../../account/domain/account.dart';
 import '../../../account/presentation/account_controller.dart';
 import '../../../auth/presentation/session_controller.dart';
 import '../../../campaign/presentation/campaign_controller.dart';
@@ -83,33 +79,7 @@ class CreatorHomeScreen extends ConsumerWidget {
             child: Column(
               children: [
                 // 1. Top Header (Dark bar matching reference)
-                CreatorHomeHeader(
-                  onRoleSelected: (role) {
-                    DemoStore.instance.currentRole = role;
-                    final authRepo = ref.read(authRepositoryProvider);
-                    if (authRepo is DemoAuthRepository) {
-                      authRepo.notifyRoleChanged();
-                    }
-                    ref.read(sessionProvider.notifier).refresh();
-                    ref.invalidate(currentCreatorProfileProvider);
-                    if (context.mounted) {
-                      switch (role) {
-                        case ProfessionalRole.brandMarketer:
-                          context.go('/home/brand_marketer');
-                          break;
-                        case ProfessionalRole.creator:
-                          context.go('/home/creator');
-                          break;
-                        case ProfessionalRole.agency:
-                        case ProfessionalRole.talentManager:
-                          context.go('/home/agency');
-                          break;
-                        case ProfessionalRole.admin:
-                          break;
-                      }
-                    }
-                  },
-                ),
+                CreatorHomeHeader(onRoleSelected: (_) {}),
 
                 // Backwards-compatibility anchors for tests
                 Builder(

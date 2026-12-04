@@ -4,8 +4,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/design_system/components.dart';
 import '../../../core/design_system/tokens.dart';
-import '../../../demo/demo_store.dart';
+import '../../campaign/presentation/campaign_controller.dart';
+import '../../discovery/domain/creator_discovery_item.dart';
 import '../../discovery/presentation/widgets/creator_discovery_card.dart';
+import 'agency_screens.dart';
 import '../../profile_common/presentation/generic_role_shell.dart';
 
 class AgencyTalentScreen extends ConsumerWidget {
@@ -13,10 +15,11 @@ class AgencyTalentScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Curated represented talent from DemoStore
-    final talentList = DemoStore.instance.discoveryItems
-        .where((c) => c.isRepresented)
-        .toList();
+    final orgId = ref.watch(activeOrganizationIdProvider).value;
+    final talentAsync = orgId != null
+        ? ref.watch(managedTalentProvider(orgId))
+        : const AsyncValue<List<CreatorDiscoveryItem>>.data([]);
+    final talentList = talentAsync.value ?? const <CreatorDiscoveryItem>[];
 
     return GenericRoleShell(
       currentIndex: 3,
@@ -97,13 +100,26 @@ class AgencyTalentScreen extends ConsumerWidget {
             style: TextStyle(color: AppColors.muted, fontSize: 13),
           ),
           const SizedBox(height: AppSpacing.sm),
-          if (talentList.isEmpty)
+          if (talentAsync.isLoading)
+            const AppSkeleton()
+          else if (talentAsync.hasError)
+            AppEmptyState(
+              title: 'Unable to load managed talent',
+              message: 'Please check your connection and try again.',
+              actionLabel: 'Retry',
+              onAction: () {
+                if (orgId != null) {
+                  ref.invalidate(managedTalentProvider(orgId));
+                }
+              },
+            )
+          else if ((talentAsync.value ?? const []).isEmpty)
             const AppEmptyState(
               title: 'No managed talent',
               message: 'Add creators to your agency roster to manage their campaigns and deliverables.',
             )
           else
-            for (final creator in talentList)
+            for (final creator in talentAsync.value!)
               Padding(
                 padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                 child: CreatorDiscoveryCard(

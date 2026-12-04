@@ -263,7 +263,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final busy = ref.watch(accountActionProvider).isLoading;
     final settings = ref.watch(settingsProvider);
     final action = ref.read(accountActionProvider.notifier);
-    final isDemo = ref.watch(configProvider).name == 'GGs Demo';
 
     final role = ref.watch(sessionProvider).snapshot?.account.primaryRoleLabel;
     final fallback = role != null ? '/home/${role.wire}' : '/profile';
@@ -561,7 +560,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 showAboutDialog(
                   context: context,
                   applicationName: 'GGs',
-                  applicationVersion: '1.0.0 (Boss Demo)',
+                  applicationVersion: '1.0.0',
                   applicationLegalese:
                       '© 2026 GGs Platform Inc. All rights reserved.',
                 );
@@ -578,20 +577,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           children: [
             GGAccountActionTile(
               title: 'Sign Out',
-              subtitle: isDemo
-                  ? 'Exit presentation session'
-                  : 'Sign out from current session',
+              subtitle: 'Sign out from current session',
               icon: Icons.logout,
               isDestructive: true,
               onTap: () => GGSignOutDialog.show(context, ref),
             ),
           ],
         ),
-
-        if (isDemo) ...[
-          const SizedBox(height: AppSpacing.sm),
-          const GGDemoControlsCard(),
-        ],
       ],
     );
   }

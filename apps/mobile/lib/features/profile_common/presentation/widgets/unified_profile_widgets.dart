@@ -1,16 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
-import '../../../../app/navigation_history.dart';
-import '../../../../app/providers.dart';
 import '../../../../core/design_system/components.dart';
 import '../../../../core/design_system/tokens.dart';
-import '../../../account/domain/account.dart';
 import '../../../account/presentation/account_controller.dart';
-import '../../../auth/presentation/session_controller.dart';
-import '../../../../demo/demo_repositories.dart';
-import '../../../../demo/demo_store.dart';
 
 /// Top profile card with user avatar, display name, handle/role, optional organization and verification badge.
 class GGProfileHeader extends StatelessWidget {
@@ -277,25 +270,17 @@ class GGAccountActionTile extends StatelessWidget {
   }
 }
 
-/// Standardized Sign Out confirmation dialog for Production & Demo
 class GGSignOutDialog {
   static Future<void> show(BuildContext context, WidgetRef ref) async {
-    final isDemo = ref.read(authRepositoryProvider) is DemoAuthRepository;
-
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.card),
         ),
-        title: Text(
-          isDemo ? 'Leave this demo role?' : 'Sign out?',
-          style: AppTypography.heading,
-        ),
-        content: Text(
-          isDemo
-              ? 'Return to the demo role selector. Your sample data will stay here.'
-              : 'You will need to sign in again to access your account.',
+        title: const Text('Sign out?', style: AppTypography.heading),
+        content: const Text(
+          'You will need to sign in again to access your account.',
           style: AppTypography.body,
         ),
         actions: [
@@ -316,161 +301,8 @@ class GGSignOutDialog {
     );
 
     if (confirmed == true && context.mounted) {
-      NavigationHistoryManager.instance.clear();
-      if (isDemo) {
-        // Return to demo launcher in demo mode
-        context.go('/demo');
-      } else {
-        await ref.read(accountActionProvider.notifier).logout();
-        if (context.mounted) {
-          context.go('/welcome');
-        }
-      }
-    }
-  }
-}
-
-/// Demo mode specific controls card (Role switcher, Reset data, Exit demo)
-class GGDemoControlsCard extends ConsumerWidget {
-  const GGDemoControlsCard({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return GGSettingsSection(
-      title: 'Demo Environment',
-      children: [
-        GGAccountActionTile(
-          title: 'Switch Demo Role',
-          subtitle: 'Experience Brand, Creator, or Agency flows',
-          icon: Icons.swap_horiz,
-          onTap: () => _showRoleSwitchSheet(context, ref),
-        ),
-        GGAccountActionTile(
-          title: 'Reset Demo Data',
-          subtitle: 'Restore in-memory creators, shortlists & campaigns',
-          icon: Icons.restart_alt,
-          onTap: () => _confirmReset(context, ref),
-        ),
-        GGAccountActionTile(
-          title: 'Exit Demo Mode',
-          subtitle: 'Return to presentation landing screen',
-          icon: Icons.logout,
-          onTap: () => context.go('/demo'),
-        ),
-      ],
-    );
-  }
-
-  void _showRoleSwitchSheet(BuildContext context, WidgetRef ref) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.lg)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Switch Demo Role', style: AppTypography.heading),
-              const SizedBox(height: 4),
-              const Text(
-                'Select a presentation perspective to test its specific navigation flow.',
-                style: TextStyle(color: AppColors.muted, fontSize: 13),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              ListTile(
-                leading: const Icon(
-                  Icons.business_center,
-                  color: AppColors.primary,
-                ),
-                title: const Text('Brand Marketer (Nova Beauty)'),
-                subtitle: const Text(
-                  'Discover creators, campaigns, shortlists',
-                ),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _switchRole(context, ref, ProfessionalRole.brandMarketer);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.person, color: AppColors.primary),
-                title: const Text('Creator (Aisha Mehta)'),
-                subtitle: const Text('Opportunities, applications, portfolio'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _switchRole(context, ref, ProfessionalRole.creator);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.apartment, color: AppColors.primary),
-                title: const Text('Agency (Pulse Talent)'),
-                subtitle: const Text(
-                  'Talent roster, discovery, campaign management',
-                ),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _switchRole(context, ref, ProfessionalRole.agency);
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _switchRole(
-    BuildContext context,
-    WidgetRef ref,
-    ProfessionalRole newRole,
-  ) {
-    DemoStore.instance.currentRole = newRole;
-    final authRepo = ref.read(authRepositoryProvider);
-    if (authRepo is DemoAuthRepository) {
-      authRepo.notifyRoleChanged();
-    }
-    ref.read(sessionProvider.notifier).refresh();
-
-    final path = switch (newRole) {
-      ProfessionalRole.brandMarketer => '/home/brand_marketer',
-      ProfessionalRole.creator => '/home/creator',
-      ProfessionalRole.agency => '/home/agency',
-      _ => '/home/brand_marketer',
-    };
-    context.go(path);
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        duration: const Duration(seconds: 2),
-        content: Text('Switched view to ${newRole.label}'),
-      ),
-    );
-  }
-
-  Future<void> _confirmReset(BuildContext context, WidgetRef ref) async {
-    final confirmed = await AppDialog.confirm(
-      context,
-      title: 'Reset Demo Data?',
-      message: 'This will restore all creators, shortlists, campaigns, and applications back to their clean initial seed.',
-    );
-    if (confirmed && context.mounted) {
-      DemoStore.instance.reset();
-      final authRepo = ref.read(authRepositoryProvider);
-      if (authRepo is DemoAuthRepository) {
-        authRepo.notifyRoleChanged();
-      }
-      ref.read(sessionProvider.notifier).refresh();
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          duration: Duration(seconds: 2),
-          content: Text('Demo data restored to initial clean seed!'),
-        ),
-      );
+      // The session controller signs out and the router follows the real session.
+      await ref.read(accountActionProvider.notifier).logout();
     }
   }
 }

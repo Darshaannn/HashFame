@@ -384,6 +384,116 @@ class FakeAgencyRepository implements AgencyRepository {
     if (profile != null) this.profile = profile;
   }
 
+  final List<Map<String, dynamic>> relationships = [];
+  final Map<String, CreatorDiscoveryItem> directory = {};
+  Object? nextError;
+
+  @override
+  Future<List<CreatorDiscoveryItem>> getManagedTalent({
+    required String organizationId,
+  }) async {
+    if (nextError != null) {
+      throw nextError!;
+    }
+    final acceptedIds = relationships
+        .where(
+          (r) =>
+              r['organization_id'] == organizationId &&
+              r['status'] == 'accepted',
+        )
+        .map((r) => r['creator_id'] as String)
+        .toSet();
+    return acceptedIds
+        .map((id) => directory[id])
+        .whereType<CreatorDiscoveryItem>()
+        .toList();
+  }
+
+  @override
+  Future<List<AgencyRelationship>> getPendingInvitationsForAgency({
+    required String organizationId,
+  }) async {
+    return relationships
+        .where(
+          (r) =>
+              r['organization_id'] == organizationId &&
+              r['status'] == 'pending',
+        )
+        .map(
+          (r) => AgencyRelationship(
+            id: r['id'] as String,
+            organizationId: r['organization_id'] as String,
+            creatorId: r['creator_id'] as String,
+            status: r['status'] as String,
+            creatorName: directory[r['creator_id']]?.displayName,
+            notes: r['notes'] as String?,
+          ),
+        )
+        .toList();
+  }
+
+  @override
+  Future<List<AgencyRelationship>> getPendingInvitationsForCreator({
+    required String creatorId,
+  }) async {
+    return relationships
+        .where((r) => r['creator_id'] == creatorId && r['status'] == 'pending')
+        .map(
+          (r) => AgencyRelationship(
+            id: r['id'] as String,
+            organizationId: r['organization_id'] as String,
+            creatorId: r['creator_id'] as String,
+            status: r['status'] as String,
+            organizationName: 'Agency ${r['organization_id']}',
+            notes: r['notes'] as String?,
+          ),
+        )
+        .toList();
+  }
+
+  @override
+  Future<void> inviteCreator({
+    required String organizationId,
+    required String creatorId,
+    String? notes,
+  }) async {
+    final hasActiveOrPending = relationships.any(
+      (r) =>
+          r['organization_id'] == organizationId &&
+          r['creator_id'] == creatorId &&
+          (r['status'] == 'pending' || r['status'] == 'accepted'),
+    );
+    if (hasActiveOrPending) {
+      throw StateError('Duplicate pending or accepted invitation');
+    }
+    relationships.add({
+      'id': 'rel-${relationships.length + 1}',
+      'organization_id': organizationId,
+      'creator_id': creatorId,
+      'status': 'pending',
+      'notes': notes,
+    });
+  }
+
+  @override
+  Future<void> respondToInvitation({
+    required String relationshipId,
+    required bool accept,
+  }) async {
+    final idx = relationships.indexWhere((r) => r['id'] == relationshipId);
+    if (idx != -1) {
+      relationships[idx]['status'] = accept ? 'accepted' : 'declined';
+    }
+  }
+
+  @override
+  Future<void> endRepresentation({required String relationshipId}) async {
+    final idx = relationships.indexWhere((r) => r['id'] == relationshipId);
+    if (idx != -1) {
+      relationships[idx]['status'] = 'revoked';
+    }
+  }
+
   @override
   Future<AgencyProfile> getProfile({String? userId}) async => profile;
 
@@ -714,6 +824,10 @@ class FakeCampaignRepository implements CampaignRepository {
   final Map<String, List<CampaignApplicationStatusHistory>> statusHistories =
       {};
   int _counter = 0;
+
+  @override
+  Future<String?> resolveActiveOrganizationId(String accountId) async =>
+      accountId;
 
   @override
   Future<Campaign> createDraft({
