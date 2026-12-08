@@ -15,7 +15,18 @@ create policy "creator_directory_read_authenticated"
   on public.creator_directory
   for select
   to authenticated
-  using (private.is_active());
+  using (
+    private.is_active()
+    and (
+      linked_creator_user_id is null
+      or exists (
+        select 1
+        from public.profiles lp
+        where lp.id = creator_directory.linked_creator_user_id
+          and lp.account_state = 'active'
+      )
+    )
+  );
 
 grant select on public.creator_directory to authenticated;
 
@@ -58,6 +69,38 @@ $$;
 
 revoke all on function public.list_discoverable_creator_profiles(uuid[]) from public, anon;
 grant execute on function public.list_discoverable_creator_profiles(uuid[]) to authenticated;
+
+create or replace function public.search_discoverable_creator_ids(p_query text)
+returns table (id uuid)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_pattern text := '%' || coalesce(btrim(p_query), '') || '%';
+begin
+  if auth.uid() is null or not private.is_active() then
+    raise exception 'Active account required for creator discovery' using errcode = '42501';
+  end if;
+
+  if coalesce(btrim(p_query), '') = '' then
+    return;
+  end if;
+
+  return query
+  select cp.user_id as id
+  from public.creator_profiles cp
+  join public.profiles p on p.id = cp.user_id
+  where p.account_state = 'active'
+    and (
+      p.display_name ilike v_pattern
+      or cp.professional_name ilike v_pattern
+    );
+end;
+$$;
+
+revoke all on function public.search_discoverable_creator_ids(text) from public, anon;
+grant execute on function public.search_discoverable_creator_ids(text) to authenticated;
 
 -- 4. Restrict creator_rate_items so inactive rates are only visible to the owning creator or admins.
 drop policy if exists creator_rate_read on public.creator_rate_items;
@@ -117,7 +160,16 @@ begin
     end as relevance_rank
   from public.creator_directory d
   where
-    (p_city is null or d.city ilike '%' || p_city || '%')
+    (
+      d.linked_creator_user_id is null
+      or exists (
+        select 1
+        from public.profiles lp
+        where lp.id = d.linked_creator_user_id
+          and lp.account_state = 'active'
+      )
+    )
+    and (p_city is null or d.city ilike '%' || p_city || '%')
     and (p_category is null or p_category = any(d.categories))
     and (p_min_followers is null or d.followers_count >= p_min_followers)
     and (p_max_followers is null or d.followers_count <= p_max_followers)

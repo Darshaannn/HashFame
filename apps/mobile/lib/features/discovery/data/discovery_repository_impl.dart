@@ -39,9 +39,21 @@ class SupabaseDiscoveryDataSource {
     final term = filters.query.trim();
     var query = client.from('creator_profiles').select(_creatorColumns);
 
+    var skipRegistered = false;
     if (term.isNotEmpty) {
-      final pattern = '%$term%';
-      query = query.ilike('professional_name', pattern);
+      final matchRows = await client.rpc(
+        'search_discoverable_creator_ids',
+        params: {'p_query': term},
+      ) as List;
+      final matchingIds = matchRows
+          .map((r) => (r as Map)['id'] as String?)
+          .whereType<String>()
+          .toList();
+      if (matchingIds.isEmpty) {
+        skipRegistered = true;
+      } else {
+        query = query.inFilter('user_id', matchingIds);
+      }
     }
 
     if (filters.city != null && filters.city!.isNotEmpty) {
@@ -57,8 +69,9 @@ class SupabaseDiscoveryDataSource {
       query = query.eq('is_represented', filters.isRepresented!);
     }
 
-    final response = await query.range(offset, offset + limit);
-    final rows = response as List;
+    final rows = skipRegistered
+        ? const <dynamic>[]
+        : await query.range(offset, offset + limit) as List;
 
     final userIds = rows
         .map((r) => (r as Map)['user_id'] as String?)
@@ -84,9 +97,10 @@ class SupabaseDiscoveryDataSource {
     for (final row in rows) {
       final rowMap = Map<String, dynamic>.from(row as Map);
       final uid = rowMap['user_id'] as String?;
-      if (uid != null && profileById.containsKey(uid)) {
-        rowMap['profiles'] = profileById[uid];
+      if (uid == null || !profileById.containsKey(uid)) {
+        continue;
       }
+      rowMap['profiles'] = profileById[uid];
       final item = _mapRowToDiscoveryItem(rowMap);
       if (_matchesInMemoryFilters(item, filters)) {
         items.add(item);
@@ -335,18 +349,76 @@ class DiscoveryRepositoryImpl implements DiscoveryRepository {
         .select(SupabaseDiscoveryDataSource._creatorColumns)
         .eq('user_id', creatorId)
         .maybeSingle();
-    return row == null ? null : dataSource._mapRowToDiscoveryItem(row);
+    if (row == null) return null;
+
+    final profileRows = await dataSource.client.rpc(
+      'list_discoverable_creator_profiles',
+      params: {
+        'p_user_ids': [creatorId],
+      },
+    ) as List;
+    if (profileRows.isEmpty) return null;
+
+    final rowMap = Map<String, dynamic>.from(row);
+    rowMap['profiles'] = Map<String, dynamic>.from(profileRows.first as Map);
+    return dataSource._mapRowToDiscoveryItem(rowMap);
   }
 
   @override
   Future<List<CreatorDiscoveryItem>> getCreatorsForComparison({
     required List<String> creatorIds,
   }) async {
-    final results = <CreatorDiscoveryItem>[];
-    for (final id in creatorIds) {
-      final item = await getCreatorDiscoveryDetail(creatorId: id);
-      if (item != null) results.add(item);
+    if (creatorIds.isEmpty) return const [];
+
+    final dirIds = creatorIds.where((id) => id.startsWith('dir_')).toList();
+    final regIds = creatorIds.where((id) => !id.startsWith('dir_')).toList();
+    final byId = <String, CreatorDiscoveryItem>{};
+
+    if (dirIds.isNotEmpty) {
+      final dirRows =
+          await dataSource.client
+                  .from('creator_directory')
+                  .select()
+                  .inFilter('directory_id', dirIds)
+              as List;
+      for (final row in dirRows) {
+        final item = dataSource._mapDirectoryRowToDiscoveryItem(
+          Map<String, dynamic>.from(row as Map),
+        );
+        byId[item.creatorId] = item;
+      }
     }
-    return results;
+
+    if (regIds.isNotEmpty) {
+      final regRows =
+          await dataSource.client
+                  .from('creator_profiles')
+                  .select(SupabaseDiscoveryDataSource._creatorColumns)
+                  .inFilter('user_id', regIds)
+              as List;
+      final profileRows = await dataSource.client.rpc(
+        'list_discoverable_creator_profiles',
+        params: {'p_user_ids': regIds},
+      ) as List;
+      final profileById = <String, Map<String, dynamic>>{};
+      for (final p in profileRows) {
+        final pMap = Map<String, dynamic>.from(p as Map);
+        final id = pMap['id'] as String?;
+        if (id != null) profileById[id] = pMap;
+      }
+      for (final row in regRows) {
+        final rowMap = Map<String, dynamic>.from(row as Map);
+        final uid = rowMap['user_id'] as String?;
+        if (uid == null || !profileById.containsKey(uid)) continue;
+        rowMap['profiles'] = profileById[uid];
+        final item = dataSource._mapRowToDiscoveryItem(rowMap);
+        byId[item.creatorId] = item;
+      }
+    }
+
+    return creatorIds
+        .map((id) => byId[id])
+        .whereType<CreatorDiscoveryItem>()
+        .toList();
   }
 }

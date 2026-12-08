@@ -76,6 +76,19 @@ begin
     raise exception 'Expected 1 discoverable creator profile from RPC, got %', v_count;
   end if;
 
+  -- Search RPC matches both display_name-only and professional_name queries
+  select count(*) into v_count
+  from public.search_discoverable_creator_ids('Creator User 0024');
+  if v_count <> 1 then
+    raise exception 'Expected display_name match in search_discoverable_creator_ids, got %', v_count;
+  end if;
+
+  select count(*) into v_count
+  from public.search_discoverable_creator_ids('Creator Pro 0024');
+  if v_count <> 1 then
+    raise exception 'Expected professional_name match in search_discoverable_creator_ids, got %', v_count;
+  end if;
+
   select count(*) into v_count
   from public.profiles
   where id = v_creator_id;
