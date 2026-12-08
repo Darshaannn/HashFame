@@ -28,7 +28,7 @@ begin
   where id = v_creator_id;
 
   update public.profiles
-  set display_name = 'Suspended User 0024', account_state = 'suspended'
+  set display_name = 'Blocked User 0024', account_state = 'blocked'
   where id = v_inactive_id;
 
   insert into public.creator_profiles (user_id, professional_name, city)
@@ -37,8 +37,11 @@ begin
   insert into public.creator_directory (directory_id, display_name, instagram_handle, city)
   values (v_dir_id, 'Directory Creator 0024', 'dir_creator_0024', 'Delhi');
 
-  insert into public.creator_directory_commercial (directory_id, contact_email, contact_phone)
-  values (v_dir_id, 'private_0024@example.invalid', '+910000000000');
+  insert into public.creator_directory_commercial (directory_id, private_contact)
+  values (
+    v_dir_id,
+    jsonb_build_object('email', 'private_0024@example.invalid', 'phone', '+910000000000')
+  );
 
   -- 1. Authorized service_role can read commercial records
   execute 'set local role service_role';
@@ -94,14 +97,21 @@ begin
     null;
   end;
 
-  -- 7. Suspended/inactive accounts cannot read creator_directory
+  -- 7. Blocked accounts cannot read creator_directory or call search_creators_intelligent
   perform set_config('request.jwt.claims', json_build_object('sub', v_inactive_id::text, 'role', 'authenticated')::text, true);
   select count(*) into v_count
   from public.creator_directory
   where directory_id = v_dir_id;
   if v_count <> 0 then
-    raise exception 'Expected 0 directory rows for suspended user, got %', v_count;
+    raise exception 'Expected 0 directory rows for blocked user, got %', v_count;
   end if;
+
+  begin
+    perform 1 from public.search_creators_intelligent('Directory', null, null, null, null, 10, 0);
+    raise exception 'Expected insufficient_privilege for blocked user on search_creators_intelligent';
+  exception when insufficient_privilege then
+    null;
+  end;
 
   -- 8. Anonymous role cannot read creator_directory or creator_directory_commercial
   execute 'set local role anon';
