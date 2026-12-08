@@ -125,7 +125,9 @@ class SupabaseDiscoveryDataSource {
       }
     } catch (error) {
       logReadFailure('creator directory', error);
-      // A failed directory read must not look like a successful empty search.
+      // Permission errors must always surface; a failed directory read must
+      // not look like a successful empty search.
+      if (error is PostgrestException && error.code == '42501') rethrow;
       if (items.isEmpty) rethrow;
     }
 
