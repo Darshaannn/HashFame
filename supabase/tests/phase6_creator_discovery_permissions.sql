@@ -34,6 +34,11 @@ begin
   insert into public.creator_profiles (user_id, professional_name, city)
   values (v_creator_id, 'Creator Pro 0024', 'Mumbai');
 
+  insert into public.creator_rate_items (user_id, deliverable_type, price_amount, is_active)
+  values
+    (v_creator_id, 'instagram_reel', 5000, true),
+    (v_creator_id, 'instagram_story', 2500, false);
+
   insert into public.creator_directory (directory_id, display_name, instagram_handle, city)
   values (v_dir_id, 'Directory Creator 0024', 'dir_creator_0024', 'Delhi');
 
@@ -52,17 +57,49 @@ begin
     raise exception 'Expected service_role to read 1 commercial record, got %', v_count;
   end if;
 
-  -- 2. Authenticated non-admin brand user can discover registered creator (with profiles join)
+  -- 2. Authenticated non-admin brand user can discover registered creator
+  --    via creator_profiles + list_discoverable_creator_profiles RPC, while direct
+  --    public.profiles read of other users remains denied.
   execute 'set local role authenticated';
   perform set_config('request.jwt.claims', json_build_object('sub', v_brand_id::text, 'role', 'authenticated')::text, true);
 
   select count(*) into v_count
   from public.creator_profiles cp
-  join public.profiles p on p.id = cp.user_id
   where cp.user_id = v_creator_id;
   if v_count <> 1 then
-    raise exception 'Expected 1 discoverable registered creator, got %', v_count;
+    raise exception 'Expected 1 discoverable creator_profiles row, got %', v_count;
   end if;
+
+  select count(*) into v_count
+  from public.list_discoverable_creator_profiles(array[v_creator_id, v_brand_id]);
+  if v_count <> 1 then
+    raise exception 'Expected 1 discoverable creator profile from RPC, got %', v_count;
+  end if;
+
+  select count(*) into v_count
+  from public.profiles
+  where id = v_creator_id;
+  if v_count <> 0 then
+    raise exception 'Expected direct public.profiles read of another user to be denied, got %', v_count;
+  end if;
+
+  -- Pricing privacy: brand sees only active rate items, not inactive ones
+  select count(*) into v_count
+  from public.creator_rate_items
+  where user_id = v_creator_id;
+  if v_count <> 1 then
+    raise exception 'Expected brand to see only 1 active rate item, got %', v_count;
+  end if;
+
+  -- Creator still sees both active and inactive own rate items
+  perform set_config('request.jwt.claims', json_build_object('sub', v_creator_id::text, 'role', 'authenticated')::text, true);
+  select count(*) into v_count
+  from public.creator_rate_items
+  where user_id = v_creator_id;
+  if v_count <> 2 then
+    raise exception 'Expected creator to see both own rate items (2), got %', v_count;
+  end if;
+  perform set_config('request.jwt.claims', json_build_object('sub', v_brand_id::text, 'role', 'authenticated')::text, true);
 
   -- 3. Authenticated non-admin brand user can discover imported creator_directory
   select count(*) into v_count

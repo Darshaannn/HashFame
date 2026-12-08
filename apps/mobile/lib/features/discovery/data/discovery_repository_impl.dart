@@ -20,7 +20,6 @@ class SupabaseDiscoveryDataSource {
           country,
           availability_status,
           is_represented,
-          profiles!inner(display_name, avatar_path),
           creator_categories(category_id, is_primary, categories(name, parent_id)),
           creator_languages(language_code, languages(name)),
           creator_social_accounts(platform, user_provided_follower_count),
@@ -38,20 +37,11 @@ class SupabaseDiscoveryDataSource {
     int offset = 0,
   }) async {
     final term = filters.query.trim();
-    final columns = term.isEmpty
-        ? _creatorColumns
-        : '$_creatorColumns,matching_profile:profiles()';
-    var query = client.from('creator_profiles').select(columns);
+    var query = client.from('creator_profiles').select(_creatorColumns);
 
     if (term.isNotEmpty) {
-      // Filter the alias separately so matching a professional name keeps
-      // the full display profile, even when the display name differs.
       final pattern = '%$term%';
-      query = query
-          .ilike('matching_profile.display_name', pattern)
-          .or(
-            'professional_name.ilike.${_quoted(pattern)},matching_profile.not.is.null',
-          );
+      query = query.ilike('professional_name', pattern);
     }
 
     if (filters.city != null && filters.city!.isNotEmpty) {
@@ -70,11 +60,34 @@ class SupabaseDiscoveryDataSource {
     final response = await query.range(offset, offset + limit);
     final rows = response as List;
 
+    final userIds = rows
+        .map((r) => (r as Map)['user_id'] as String?)
+        .whereType<String>()
+        .toSet()
+        .toList();
+    final profileById = <String, Map<String, dynamic>>{};
+    if (userIds.isNotEmpty) {
+      final profileRows = await client.rpc(
+        'list_discoverable_creator_profiles',
+        params: {'p_user_ids': userIds},
+      ) as List;
+      for (final p in profileRows) {
+        final pMap = Map<String, dynamic>.from(p as Map);
+        final id = pMap['id'] as String?;
+        if (id != null) {
+          profileById[id] = pMap;
+        }
+      }
+    }
+
     final items = <CreatorDiscoveryItem>[];
     for (final row in rows) {
-      final item = _mapRowToDiscoveryItem(
-        Map<String, dynamic>.from(row as Map),
-      );
+      final rowMap = Map<String, dynamic>.from(row as Map);
+      final uid = rowMap['user_id'] as String?;
+      if (uid != null && profileById.containsKey(uid)) {
+        rowMap['profiles'] = profileById[uid];
+      }
+      final item = _mapRowToDiscoveryItem(rowMap);
       if (_matchesInMemoryFilters(item, filters)) {
         items.add(item);
       }

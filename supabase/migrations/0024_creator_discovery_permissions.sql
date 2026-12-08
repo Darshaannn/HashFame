@@ -19,19 +19,55 @@ create policy "creator_directory_read_authenticated"
 
 grant select on public.creator_directory to authenticated;
 
+-- 3. Restrict public.profiles to self-read only; expose only public discovery
+--    fields via a dedicated SECURITY DEFINER RPC.
 drop policy if exists profiles_creator_discovery_read on public.profiles;
-create policy profiles_creator_discovery_read
-  on public.profiles
+
+create or replace function public.list_discoverable_creator_profiles(p_user_ids uuid[])
+returns table (
+  id uuid,
+  display_name text,
+  avatar_path text,
+  verification_status public.verification_status
+)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null or not private.is_active() then
+    raise exception 'Active account required for creator discovery' using errcode = '42501';
+  end if;
+
+  return query
+  select
+    p.id,
+    p.display_name,
+    p.avatar_path,
+    p.verification_status
+  from public.profiles p
+  where p.id = any(coalesce(p_user_ids, '{}'::uuid[]))
+    and p.account_state = 'active'
+    and exists (
+      select 1
+      from public.creator_profiles cp
+      where cp.user_id = p.id
+    );
+end;
+$$;
+
+revoke all on function public.list_discoverable_creator_profiles(uuid[]) from public, anon;
+grant execute on function public.list_discoverable_creator_profiles(uuid[]) to authenticated;
+
+-- 4. Restrict creator_rate_items so inactive rates are only visible to the owning creator or admins.
+drop policy if exists creator_rate_read on public.creator_rate_items;
+create policy creator_rate_read
+  on public.creator_rate_items
   for select
   to authenticated
   using (
     private.is_active()
-    and account_state = 'active'
-    and exists (
-      select 1
-      from public.creator_profiles cp
-      where cp.user_id = profiles.id
-    )
+    and (is_active = true or user_id = (select auth.uid()) or private.is_admin())
   );
 
 -- 4. Enforce active-account eligibility in search_creators_intelligent RPC.
