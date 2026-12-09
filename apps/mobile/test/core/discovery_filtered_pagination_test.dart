@@ -47,20 +47,187 @@ void main() {
     },
   );
 
-  test('SupabaseDiscoveryDataSource serializes SocialPlatform enums and numeric filters to RPC', () async {
-    Map<String, dynamic>? capturedParams;
+  test(
+    'SupabaseDiscoveryDataSource serializes SocialPlatform enums and numeric filters to RPC',
+    () async {
+      Map<String, dynamic>? capturedParams;
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+
+      server.listen((request) async {
+        final body = await utf8.decoder.bind(request).join();
+        if (request.uri.path.endsWith('/rpc/search_unified_creator_ids')) {
+          capturedParams = jsonDecode(body) as Map<String, dynamic>;
+        }
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType.json
+          ..write('[]');
+        await request.response.close();
+      });
+
+      final client = SupabaseClient(
+        'http://127.0.0.1:${server.port}',
+        'anon-key',
+      );
+      final dataSource = SupabaseDiscoveryDataSource(client);
+
+      await dataSource.searchCreators(
+        filters: const CreatorSearchFilters(
+          minFollowers: 10000,
+          maxFollowers: 500000,
+          minRate: 5000,
+          maxRate: 50000,
+          platforms: [SocialPlatform.youtube, SocialPlatform.instagram],
+        ),
+        limit: 20,
+        offset: 0,
+      );
+
+      expect(capturedParams, isNotNull);
+      expect(capturedParams!['p_min_followers'], 10000);
+      expect(capturedParams!['p_max_followers'], 500000);
+      expect(capturedParams!['p_min_price'], 5000);
+      expect(capturedParams!['p_max_price'], 50000);
+      expect(capturedParams!['p_platforms'], ['youtube', 'instagram']);
+    },
+  );
+
+  test(
+    'SupabaseDiscoveryDataSource preserves secondary-platform matches returned by RPC',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+
+      server.listen((request) async {
+        final path = request.uri.path;
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType.json;
+        if (path.endsWith('/rpc/search_unified_creator_ids')) {
+          request.response.write(
+            jsonEncode([
+              {'source': 'registered', 'creator_id': 'c-secondary-yt'},
+            ]),
+          );
+        } else if (path.endsWith('/creator_profiles')) {
+          request.response.write(
+            jsonEncode([
+              {
+                'user_id': 'c-secondary-yt',
+                'professional_name': 'IG Primary YT Secondary',
+                'city': 'Mumbai',
+                'country': 'IN',
+                'availability_status': 'open',
+                'is_represented': false,
+                'creator_categories': [],
+                'creator_languages': [],
+                'creator_social_accounts': [
+                  {
+                    'platform': 'instagram',
+                    'user_provided_follower_count': 50000,
+                    'is_primary': true,
+                  },
+                  {
+                    'platform': 'youtube',
+                    'user_provided_follower_count': 15000,
+                    'is_primary': false,
+                  },
+                ],
+                'creator_rate_items': [],
+              },
+            ]),
+          );
+        } else if (path.endsWith('/rpc/list_discoverable_creator_profiles')) {
+          request.response.write(
+            jsonEncode([
+              {
+                'id': 'c-secondary-yt',
+                'display_name': 'IG Primary YT Secondary',
+                'avatar_url': null,
+              },
+            ]),
+          );
+        } else {
+          request.response.write('[]');
+        }
+        await request.response.close();
+      });
+
+      final client = SupabaseClient(
+        'http://127.0.0.1:${server.port}',
+        'anon-key',
+      );
+      final dataSource = SupabaseDiscoveryDataSource(client);
+
+      final result = await dataSource.searchCreators(
+        filters: const CreatorSearchFilters(
+          platforms: [SocialPlatform.youtube],
+        ),
+        limit: 20,
+        offset: 0,
+      );
+
+      expect(result.items.map((e) => e.creatorId), ['c-secondary-yt']);
+    },
+  );
+
+  test('SupabaseDiscoveryDataSource preserves secondary-platform matches returned by RPC', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
 
     server.listen((request) async {
-      final body = await utf8.decoder.bind(request).join();
-      if (request.uri.path.endsWith('/rpc/search_unified_creator_ids')) {
-        capturedParams = jsonDecode(body) as Map<String, dynamic>;
-      }
+      final path = request.uri.path;
       request.response
         ..statusCode = HttpStatus.ok
-        ..headers.contentType = ContentType.json
-        ..write('[]');
+        ..headers.contentType = ContentType.json;
+      if (path.endsWith('/rpc/search_unified_creator_ids')) {
+        request.response.write(
+          jsonEncode([
+            {'source': 'registered', 'creator_id': 'c-secondary-yt'},
+          ]),
+        );
+      } else if (path.endsWith('/creator_profiles')) {
+        request.response.write(
+          jsonEncode([
+            {
+              'user_id': 'c-secondary-yt',
+              'professional_name': 'IG Primary YT Secondary',
+              'city': 'Mumbai',
+              'country': 'IN',
+              'availability_status': 'open',
+              'is_represented': false,
+              'creator_categories': [],
+              'creator_languages': [],
+              'creator_social_accounts': [
+                {
+                  'platform': 'instagram',
+                  'user_provided_follower_count': 50000,
+                  'is_primary': true,
+                },
+                {
+                  'platform': 'youtube',
+                  'user_provided_follower_count': 15000,
+                  'is_primary': false,
+                },
+              ],
+              'creator_rate_items': [],
+            },
+          ]),
+        );
+      } else if (path.endsWith('/rpc/list_discoverable_creator_profiles')) {
+        request.response.write(
+          jsonEncode([
+            {
+              'id': 'c-secondary-yt',
+              'display_name': 'IG Primary YT Secondary',
+              'avatar_url': null,
+            },
+          ]),
+        );
+      } else {
+        request.response.write('[]');
+      }
       await request.response.close();
     });
 
@@ -70,23 +237,12 @@ void main() {
     );
     final dataSource = SupabaseDiscoveryDataSource(client);
 
-    await dataSource.searchCreators(
-      filters: const CreatorSearchFilters(
-        minFollowers: 10000,
-        maxFollowers: 500000,
-        minRate: 5000,
-        maxRate: 50000,
-        platforms: [SocialPlatform.youtube, SocialPlatform.instagram],
-      ),
+    final result = await dataSource.searchCreators(
+      filters: const CreatorSearchFilters(platforms: [SocialPlatform.youtube]),
       limit: 20,
       offset: 0,
     );
 
-    expect(capturedParams, isNotNull);
-    expect(capturedParams!['p_min_followers'], 10000);
-    expect(capturedParams!['p_max_followers'], 500000);
-    expect(capturedParams!['p_min_price'], 5000);
-    expect(capturedParams!['p_max_price'], 50000);
-    expect(capturedParams!['p_platforms'], ['youtube', 'instagram']);
+    expect(result.items.map((e) => e.creatorId), ['c-secondary-yt']);
   });
 }

@@ -136,18 +136,61 @@ begin
     raise exception 'Expected linked blocked creator to be excluded from unified search, got %', v_count;
   end if;
 
-  -- Verify server-side follower, price, and platform filters before pagination
+  -- Verify server-side follower, price, secondary-platform, and pagination filters
+  execute 'reset role';
+  insert into public.creator_social_accounts (user_id, platform, handle, user_provided_follower_count, is_primary)
+  values
+    (v_creator_id, 'instagram', 'creator_ig_0024', 50000, true),
+    (v_creator_id, 'youtube', 'creator_yt_0024', 15000, false)
+  on conflict do nothing;
+
+  insert into public.creator_rate_items (user_id, title, price_amount, currency, is_active)
+  values
+    (v_creator_id, 'Reel Package', 25000, 'INR', true)
+  on conflict do nothing;
+
+  -- Seed 20 non-matching directory records (100 followers) before checking filtered page 1
+  insert into public.creator_directory (directory_id, display_name, instagram_handle, city, followers_count)
+  select
+    'dir_low_0025_' || g,
+    'Low Follower 0025 ' || g,
+    'low_0025_' || g,
+    'Mumbai',
+    100
+  from generate_series(1, 20) as g
+  on conflict (directory_id) do nothing;
+
+  execute 'set local role authenticated';
+  perform set_config('request.jwt.claims', json_build_object('sub', v_brand_id::text, 'role', 'authenticated')::text, true);
+
+  -- 1. Min/max followers (total = 65000) + min/max price (25000) + secondary platform ('youtube')
   select count(*) into v_count
   from public.search_unified_creator_ids(
     p_query := 'Linked Active 0024',
-    p_min_followers := 0,
-    p_max_followers := 999999999,
-    p_min_price := 0,
-    p_max_price := 999999999,
-    p_platforms := array['instagram', 'youtube']::text[]
-  );
-  if v_count < 0 then
-    raise exception 'Unexpected negative count';
+    p_min_followers := 60000,
+    p_max_followers := 70000,
+    p_min_price := 20000,
+    p_max_price := 30000,
+    p_platforms := array['youtube']::text[],
+    p_limit := 20,
+    p_offset := 0
+  )
+  where creator_id = v_creator_id::text;
+  if v_count <> 1 then
+    raise exception 'Expected v_creator_id to match follower, price, and secondary platform filters, got %', v_count;
+  end if;
+
+  -- 2. 20 non-matching records must not crowd out matching records on filtered page 1
+  select count(*) into v_count
+  from public.search_unified_creator_ids(
+    p_city := 'Mumbai',
+    p_min_followers := 60000,
+    p_limit := 20,
+    p_offset := 0
+  )
+  where creator_id = v_creator_id::text;
+  if v_count <> 1 then
+    raise exception 'Expected matching creator on filtered page 1 despite 20 non-matching rows, got %', v_count;
   end if;
 
   select count(*) into v_count
