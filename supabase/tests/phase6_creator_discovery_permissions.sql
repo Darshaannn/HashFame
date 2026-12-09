@@ -92,6 +92,10 @@ begin
   -- Linked creator visibility: active linked creator is visible in creator_directory
   -- without duplicating in search_unified_creator_ids, while blocked linked creator is excluded.
   execute 'reset role';
+  insert into public.creator_profiles (user_id, professional_name, city)
+  values (v_inactive_id, 'Blocked Creator 0024', 'Mumbai')
+  on conflict (user_id) do nothing;
+
   insert into public.creator_directory (directory_id, display_name, instagram_handle, city, linked_creator_user_id)
   values
     ('dir_linked_active_0024', 'Linked Active 0024', 'linked_active_0024', 'Mumbai', v_creator_id),
