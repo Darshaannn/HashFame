@@ -148,9 +148,10 @@ begin
     values (v_filter_creator_id, 'filter_creator_0025@example.invalid')
     on conflict (id) do nothing;
 
-    insert into public.profiles (id, display_name, account_state, onboarding_completed)
-    values (v_filter_creator_id, 'Filter Creator 0025', 'active', true)
-    on conflict (id) do update set account_state = 'active', onboarding_completed = true;
+    update public.profiles
+    set display_name = 'Filter Creator 0025',
+        account_state = 'active'
+    where id = v_filter_creator_id;
 
     insert into public.creator_profiles (user_id, professional_name, city)
     values (v_filter_creator_id, 'Filter Creator 0025', 'Pune')
@@ -164,7 +165,7 @@ begin
 
     insert into public.creator_rate_items (user_id, deliverable_type, custom_title, price_amount, currency, is_active)
     values
-      (v_filter_creator_id, 'reel'::public.deliverable_type, 'Reel Package', 25000, 'INR', true)
+      (v_filter_creator_id, 'instagram_reel'::public.deliverable_type, 'Reel Package', 25000, 'INR', true)
     on conflict do nothing;
 
     -- Seed 20 deterministic non-matching registered creators that sort before v_filter_creator_id
@@ -174,9 +175,10 @@ begin
       values (v_pad_id, 'pad_0025_' || v_i || '@example.invalid')
       on conflict (id) do nothing;
 
-      insert into public.profiles (id, display_name, account_state, onboarding_completed)
-      values (v_pad_id, 'Pad Creator 0025 ' || v_i, 'active', true)
-      on conflict (id) do update set account_state = 'active', onboarding_completed = true;
+      update public.profiles
+      set display_name = 'Pad Creator 0025 ' || v_i,
+          account_state = 'active'
+      where id = v_pad_id;
 
       insert into public.creator_profiles (user_id, professional_name, city)
       values (v_pad_id, 'Pad Creator 0025 ' || v_i, 'Pune')
