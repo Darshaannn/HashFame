@@ -1,6 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../../core/errors/app_failure.dart';
 import '../../creator/domain/creator_profile.dart';
 import '../../creator/domain/rate_card.dart';
 import '../../creator/domain/social_account.dart';
@@ -27,106 +26,40 @@ class SupabaseDiscoveryDataSource {
           creator_rate_items(deliverable_type, price_amount, is_active)
         ''';
 
-  static String _quoted(String value) {
-    final escaped = value.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
-    return '"$escaped"';
-  }
-
   Future<DiscoverySearchResult> searchCreators({
     required CreatorSearchFilters filters,
     int limit = 20,
     int offset = 0,
   }) async {
     final term = filters.query.trim();
-    final columns = term.isEmpty
-        ? _creatorColumns
-        : '$_creatorColumns,matching_profile:profiles()';
-    var query = client.from('creator_profiles').select(columns);
+    final response = await client.rpc(
+      'search_unified_creators',
+      params: {
+        if (term.isNotEmpty) 'p_query': term,
+        if (filters.city != null && filters.city!.isNotEmpty)
+          'p_city': filters.city,
+        if (filters.state != null && filters.state!.isNotEmpty)
+          'p_state': filters.state,
+        if (filters.availability != null)
+          'p_availability': filters.availability!.wire,
+        if (filters.isRepresented != null)
+          'p_is_represented': filters.isRepresented,
+        'p_limit': limit,
+        'p_offset': offset,
+      },
+    );
 
-    if (term.isNotEmpty) {
-      // Filter the alias separately so matching a professional name keeps
-      // the full display profile, even when the display name differs.
-      final pattern = '%$term%';
-      query = query
-          .ilike('matching_profile.display_name', pattern)
-          .or(
-            'professional_name.ilike.${_quoted(pattern)},matching_profile.not.is.null',
-          );
-    }
-
-    if (filters.city != null && filters.city!.isNotEmpty) {
-      query = query.ilike('city', '%${filters.city}%');
-    }
-    if (filters.state != null && filters.state!.isNotEmpty) {
-      query = query.ilike('state', '%${filters.state}%');
-    }
-    if (filters.availability != null) {
-      query = query.eq('availability_status', filters.availability!.wire);
-    }
-    if (filters.isRepresented != null) {
-      query = query.eq('is_represented', filters.isRepresented!);
-    }
-
-    final response = await query.range(offset, offset + limit);
     final rows = response as List;
-
     final items = <CreatorDiscoveryItem>[];
     for (final row in rows) {
-      final item = _mapRowToDiscoveryItem(
-        Map<String, dynamic>.from(row as Map),
-      );
+      final map = Map<String, dynamic>.from(row as Map);
+      final isRegistered = (map['is_registered'] as bool?) ?? false;
+      final item = isRegistered
+          ? _mapUnifiedRegisteredRow(map)
+          : _mapDirectoryRowToDiscoveryItem(map);
       if (_matchesInMemoryFilters(item, filters)) {
         items.add(item);
       }
-    }
-
-    // 2. Query creator directory (Unclaimed & Directory listings)
-    try {
-      var dirQuery = client.from('creator_directory').select('''
-            directory_id,
-            display_name,
-            instagram_handle,
-            instagram_profile_url,
-            followers_count,
-            categories,
-            city,
-            image_path,
-            cover_image_path,
-            verification_status,
-            linked_creator_user_id
-          ''');
-
-      if (term.isNotEmpty) {
-        final q = _quoted('%$term%');
-        dirQuery = dirQuery.or(
-          'display_name.ilike.$q,instagram_handle.ilike.$q',
-        );
-      }
-
-      if (filters.city != null && filters.city!.isNotEmpty) {
-        dirQuery = dirQuery.ilike('city', '%${filters.city}%');
-      }
-
-      final dirResponse = await dirQuery.range(offset, offset + limit);
-      final dirRows = dirResponse as List;
-
-      for (final row in dirRows) {
-        final dMap = Map<String, dynamic>.from(row as Map);
-        // If directory profile is linked to an existing registered creator already in items, skip duplicate
-        final linkedId = dMap['linked_creator_user_id'] as String?;
-        if (linkedId != null && items.any((i) => i.creatorId == linkedId)) {
-          continue;
-        }
-
-        final item = _mapDirectoryRowToDiscoveryItem(dMap);
-        if (_matchesInMemoryFilters(item, filters)) {
-          items.add(item);
-        }
-      }
-    } catch (error) {
-      logReadFailure('creator directory', error);
-      // A failed directory read must not look like a successful empty search.
-      if (items.isEmpty) rethrow;
     }
 
     final hasMore = items.length > limit;
@@ -136,6 +69,19 @@ class SupabaseDiscoveryDataSource {
       items: items.take(limit).toList(),
       nextOffset: nextOffset,
       hasMore: hasMore,
+    );
+  }
+
+  CreatorDiscoveryItem _mapUnifiedRegisteredRow(Map<String, dynamic> row) {
+    return CreatorDiscoveryItem(
+      creatorId: row['creator_id'] as String,
+      displayName: row['display_name'] as String? ?? 'Creator',
+      professionalName: row['professional_name'] as String?,
+      avatarPath: row['avatar_path'] as String?,
+      city: row['city'] as String?,
+      state: row['state'] as String?,
+      country: row['country'] as String? ?? 'IN',
+      isRepresented: (row['is_represented'] as bool?) ?? false,
     );
   }
 
