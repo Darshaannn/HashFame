@@ -10,6 +10,23 @@ revoke all on public.creator_directory_commercial from anon, authenticated;
 
 revoke all on public.creator_directory from anon;
 drop policy if exists "creator_directory_read_anon" on public.creator_directory;
+create or replace function private.is_active_profile(p_user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.profiles p
+    where p.id = p_user_id
+      and p.account_state = 'active'
+  );
+$$;
+
+grant execute on function private.is_active_profile(uuid) to authenticated;
+
 drop policy if exists "creator_directory_read_authenticated" on public.creator_directory;
 create policy "creator_directory_read_authenticated"
   on public.creator_directory
@@ -19,12 +36,7 @@ create policy "creator_directory_read_authenticated"
     private.is_active()
     and (
       linked_creator_user_id is null
-      or exists (
-        select 1
-        from public.profiles lp
-        where lp.id = creator_directory.linked_creator_user_id
-          and lp.account_state = 'active'
-      )
+      or private.is_active_profile(linked_creator_user_id)
     )
   );
 
@@ -102,6 +114,73 @@ $$;
 revoke all on function public.search_discoverable_creator_ids(text) from public, anon;
 grant execute on function public.search_discoverable_creator_ids(text) to authenticated;
 
+create or replace function public.search_unified_creator_ids(
+  p_query text default null,
+  p_city text default null,
+  p_state text default null,
+  p_availability public.availability_status default null,
+  p_is_represented boolean default null,
+  p_limit int default 20,
+  p_offset int default 0
+)
+returns table (
+  source text,
+  creator_id text
+)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_q text := nullif(btrim(coalesce(p_query, '')), '');
+  v_pattern text := '%' || coalesce(btrim(p_query), '') || '%';
+  v_city text := nullif(btrim(coalesce(p_city, '')), '');
+  v_state text := nullif(btrim(coalesce(p_state, '')), '');
+  v_limit int := least(greatest(coalesce(p_limit, 20), 1), 50);
+  v_offset int := greatest(coalesce(p_offset, 0), 0);
+begin
+  if auth.uid() is null or not private.is_active() then
+    raise exception 'Active account required for creator discovery' using errcode = '42501';
+  end if;
+
+  return query
+  with unified as (
+    select
+      'registered'::text as source,
+      cp.user_id::text as creator_id
+    from public.creator_profiles cp
+    join public.profiles p on p.id = cp.user_id
+    where p.account_state = 'active'
+      and (v_q is null or p.display_name ilike v_pattern or cp.professional_name ilike v_pattern)
+      and (v_city is null or cp.city ilike '%' || v_city || '%')
+      and (v_state is null or cp.state ilike '%' || v_state || '%')
+      and (p_availability is null or cp.availability_status = p_availability)
+      and (p_is_represented is null or cp.is_represented = p_is_represented)
+
+    union all
+
+    select
+      'directory'::text as source,
+      d.directory_id as creator_id
+    from public.creator_directory d
+    where d.linked_creator_user_id is null
+      and (v_q is null or d.display_name ilike v_pattern or d.instagram_handle ilike v_pattern)
+      and (v_city is null or d.city ilike '%' || v_city || '%')
+      and v_state is null
+      and (p_availability is null or p_availability = 'open')
+      and (p_is_represented is null or p_is_represented = false)
+  )
+  select u.source, u.creator_id
+  from unified u
+  order by u.source desc, u.creator_id asc
+  limit v_limit
+  offset v_offset;
+end;
+$$;
+
+revoke all on function public.search_unified_creator_ids(text, text, text, public.availability_status, boolean, int, int) from public, anon;
+grant execute on function public.search_unified_creator_ids(text, text, text, public.availability_status, boolean, int, int) to authenticated;
+
 -- 4. Restrict creator_rate_items so inactive rates are only visible to the owning creator or admins.
 drop policy if exists creator_rate_read on public.creator_rate_items;
 create policy creator_rate_read
@@ -162,12 +241,7 @@ begin
   where
     (
       d.linked_creator_user_id is null
-      or exists (
-        select 1
-        from public.profiles lp
-        where lp.id = d.linked_creator_user_id
-          and lp.account_state = 'active'
-      )
+      or private.is_active_profile(d.linked_creator_user_id)
     )
     and (p_city is null or d.city ilike '%' || p_city || '%')
     and (p_category is null or p_category = any(d.categories))

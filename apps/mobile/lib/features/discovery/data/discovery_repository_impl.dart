@@ -26,90 +26,82 @@ class SupabaseDiscoveryDataSource {
           creator_rate_items(deliverable_type, price_amount, is_active)
         ''';
 
-  static String _quoted(String value) {
-    final escaped = value.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
-    return '"$escaped"';
-  }
-
   Future<DiscoverySearchResult> searchCreators({
     required CreatorSearchFilters filters,
     int limit = 20,
     int offset = 0,
   }) async {
     final term = filters.query.trim();
-    var query = client.from('creator_profiles').select(_creatorColumns);
+    final pageRows = await client.rpc(
+      'search_unified_creator_ids',
+      params: {
+        if (term.isNotEmpty) 'p_query': term,
+        if (filters.city != null && filters.city!.isNotEmpty)
+          'p_city': filters.city,
+        if (filters.state != null && filters.state!.isNotEmpty)
+          'p_state': filters.state,
+        if (filters.availability != null)
+          'p_availability': filters.availability!.wire,
+        if (filters.isRepresented != null)
+          'p_is_represented': filters.isRepresented,
+        'p_limit': limit + 1,
+        'p_offset': offset,
+      },
+    ) as List;
 
-    var skipRegistered = false;
-    if (term.isNotEmpty) {
-      final matchRows = await client.rpc(
-        'search_discoverable_creator_ids',
-        params: {'p_query': term},
-      ) as List;
-      final matchingIds = matchRows
-          .map((r) => (r as Map)['id'] as String?)
-          .whereType<String>()
-          .toList();
-      if (matchingIds.isEmpty) {
-        skipRegistered = true;
-      } else {
-        query = query.inFilter('user_id', matchingIds);
+    final hasMore = pageRows.length > limit;
+    final visibleKeys = pageRows.take(limit).toList();
+    final regIds = <String>[];
+    final dirIds = <String>[];
+    for (final entry in visibleKeys) {
+      final m = entry as Map;
+      final src = m['source'] as String?;
+      final id = m['creator_id'] as String?;
+      if (id == null) continue;
+      if (src == 'registered') {
+        regIds.add(id);
+      } else if (src == 'directory') {
+        dirIds.add(id);
       }
     }
 
-    if (filters.city != null && filters.city!.isNotEmpty) {
-      query = query.ilike('city', '%${filters.city}%');
-    }
-    if (filters.state != null && filters.state!.isNotEmpty) {
-      query = query.ilike('state', '%${filters.state}%');
-    }
-    if (filters.availability != null) {
-      query = query.eq('availability_status', filters.availability!.wire);
-    }
-    if (filters.isRepresented != null) {
-      query = query.eq('is_represented', filters.isRepresented!);
-    }
-
-    final rows = skipRegistered
-        ? const <dynamic>[]
-        : await query.range(offset, offset + limit) as List;
-
-    final userIds = rows
-        .map((r) => (r as Map)['user_id'] as String?)
-        .whereType<String>()
-        .toSet()
-        .toList();
-    final profileById = <String, Map<String, dynamic>>{};
-    if (userIds.isNotEmpty) {
+    final regById = <String, CreatorDiscoveryItem>{};
+    if (regIds.isNotEmpty) {
+      final regRows =
+          await client
+                  .from('creator_profiles')
+                  .select(_creatorColumns)
+                  .inFilter('user_id', regIds)
+              as List;
       final profileRows = await client.rpc(
         'list_discoverable_creator_profiles',
-        params: {'p_user_ids': userIds},
+        params: {'p_user_ids': regIds},
       ) as List;
+      final profileById = <String, Map<String, dynamic>>{};
       for (final p in profileRows) {
         final pMap = Map<String, dynamic>.from(p as Map);
         final id = pMap['id'] as String?;
-        if (id != null) {
-          profileById[id] = pMap;
+        if (id != null) profileById[id] = pMap;
+      }
+      for (final row in regRows) {
+        final rowMap = Map<String, dynamic>.from(row as Map);
+        final uid = rowMap['user_id'] as String?;
+        if (uid == null || !profileById.containsKey(uid)) continue;
+        rowMap['profiles'] = profileById[uid];
+        final item = _mapRowToDiscoveryItem(rowMap);
+        if (_matchesInMemoryFilters(item, filters)) {
+          regById[uid] = item;
         }
       }
     }
 
-    final items = <CreatorDiscoveryItem>[];
-    for (final row in rows) {
-      final rowMap = Map<String, dynamic>.from(row as Map);
-      final uid = rowMap['user_id'] as String?;
-      if (uid == null || !profileById.containsKey(uid)) {
-        continue;
-      }
-      rowMap['profiles'] = profileById[uid];
-      final item = _mapRowToDiscoveryItem(rowMap);
-      if (_matchesInMemoryFilters(item, filters)) {
-        items.add(item);
-      }
-    }
-
-    // 2. Query creator directory (Unclaimed & Directory listings)
-    try {
-      var dirQuery = client.from('creator_directory').select('''
+    final dirById = <String, CreatorDiscoveryItem>{};
+    if (dirIds.isNotEmpty) {
+      try {
+        final dirRows =
+            await client
+                    .from('creator_directory')
+                    .select('''
             directory_id,
             display_name,
             instagram_handle,
@@ -121,48 +113,38 @@ class SupabaseDiscoveryDataSource {
             cover_image_path,
             verification_status,
             linked_creator_user_id
-          ''');
-
-      if (term.isNotEmpty) {
-        final q = _quoted('%$term%');
-        dirQuery = dirQuery.or(
-          'display_name.ilike.$q,instagram_handle.ilike.$q',
-        );
-      }
-
-      if (filters.city != null && filters.city!.isNotEmpty) {
-        dirQuery = dirQuery.ilike('city', '%${filters.city}%');
-      }
-
-      final dirResponse = await dirQuery.range(offset, offset + limit);
-      final dirRows = dirResponse as List;
-
-      for (final row in dirRows) {
-        final dMap = Map<String, dynamic>.from(row as Map);
-        // If directory profile is linked to an existing registered creator already in items, skip duplicate
-        final linkedId = dMap['linked_creator_user_id'] as String?;
-        if (linkedId != null && items.any((i) => i.creatorId == linkedId)) {
-          continue;
+          ''')
+                    .inFilter('directory_id', dirIds)
+                as List;
+        for (final row in dirRows) {
+          final item = _mapDirectoryRowToDiscoveryItem(
+            Map<String, dynamic>.from(row as Map),
+          );
+          if (_matchesInMemoryFilters(item, filters)) {
+            dirById[item.creatorId] = item;
+          }
         }
-
-        final item = _mapDirectoryRowToDiscoveryItem(dMap);
-        if (_matchesInMemoryFilters(item, filters)) {
-          items.add(item);
-        }
+      } catch (error) {
+        logReadFailure('creator directory', error);
+        if (error is PostgrestException && error.code == '42501') rethrow;
+        if (regById.isEmpty) rethrow;
       }
-    } catch (error) {
-      logReadFailure('creator directory', error);
-      // Permission errors must always surface; a failed directory read must
-      // not look like a successful empty search.
-      if (error is PostgrestException && error.code == '42501') rethrow;
-      if (items.isEmpty) rethrow;
     }
 
-    final hasMore = items.length > limit;
+    final items = <CreatorDiscoveryItem>[];
+    for (final entry in visibleKeys) {
+      final m = entry as Map;
+      final src = m['source'] as String?;
+      final id = m['creator_id'] as String?;
+      if (id == null) continue;
+      final item = src == 'registered' ? regById[id] : dirById[id];
+      if (item != null) items.add(item);
+    }
+
     final nextOffset = hasMore ? offset + limit : null;
 
     return DiscoverySearchResult(
-      items: items.take(limit).toList(),
+      items: items,
       nextOffset: nextOffset,
       hasMore: hasMore,
     );

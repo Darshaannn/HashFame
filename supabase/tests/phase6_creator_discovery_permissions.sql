@@ -89,6 +89,37 @@ begin
     raise exception 'Expected professional_name match in search_discoverable_creator_ids, got %', v_count;
   end if;
 
+  -- Linked creator visibility: active linked creator is visible in creator_directory
+  -- without duplicating in search_unified_creator_ids, while blocked linked creator is excluded.
+  execute 'reset role';
+  insert into public.creator_directory (directory_id, display_name, instagram_handle, city, linked_creator_user_id)
+  values
+    ('dir_linked_active_0024', 'Linked Active 0024', 'linked_active_0024', 'Mumbai', v_creator_id),
+    ('dir_linked_blocked_0024', 'Linked Blocked 0024', 'linked_blocked_0024', 'Mumbai', v_inactive_id);
+
+  execute 'set local role authenticated';
+  perform set_config('request.jwt.claims', json_build_object('sub', v_brand_id::text, 'role', 'authenticated')::text, true);
+
+  select count(*) into v_count
+  from public.creator_directory
+  where directory_id = 'dir_linked_active_0024';
+  if v_count <> 1 then
+    raise exception 'Expected active linked directory row to be visible, got %', v_count;
+  end if;
+
+  select count(*) into v_count
+  from public.creator_directory
+  where directory_id = 'dir_linked_blocked_0024';
+  if v_count <> 0 then
+    raise exception 'Expected blocked linked directory row to be excluded, got %', v_count;
+  end if;
+
+  select count(*) into v_count
+  from public.search_unified_creator_ids(p_query := 'Linked Active 0024');
+  if v_count <> 0 then
+    raise exception 'Expected linked directory row to be deduplicated from unified search, got %', v_count;
+  end if;
+
   select count(*) into v_count
   from public.profiles
   where id = v_creator_id;

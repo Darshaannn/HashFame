@@ -35,6 +35,16 @@ void main() {
       () async {
         final client = _mockSupabaseClient((request) async {
           final path = request.url.path;
+          if (path.endsWith('/rest/v1/rpc/search_unified_creator_ids')) {
+            return http.Response(
+              jsonEncode([
+                {'source': 'registered', 'creator_id': 'creator-1'},
+                {'source': 'directory', 'creator_id': 'dir_1'},
+              ]),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
           if (path.endsWith('/rest/v1/creator_profiles')) {
             return http.Response(
               jsonEncode([
@@ -129,6 +139,17 @@ void main() {
 
     test('permission denial (42501) on creator_directory throws PostgrestException', () async {
       final client = _mockSupabaseClient((request) async {
+        if (request.url.path.endsWith(
+          '/rest/v1/rpc/search_unified_creator_ids',
+        )) {
+          return http.Response(
+            jsonEncode([
+              {'source': 'directory', 'creator_id': 'dir_1'},
+            ]),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
         if (request.url.path.endsWith('/rest/v1/creator_directory')) {
           return http.Response(
             jsonEncode({
@@ -164,6 +185,16 @@ void main() {
     test('partial failure: 42501 on creator_directory is propagated even when registered creators succeed', () async {
       final client = _mockSupabaseClient((request) async {
         final path = request.url.path;
+        if (path.endsWith('/rest/v1/rpc/search_unified_creator_ids')) {
+          return http.Response(
+            jsonEncode([
+              {'source': 'registered', 'creator_id': 'creator-1'},
+              {'source': 'directory', 'creator_id': 'dir_1'},
+            ]),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
         if (path.endsWith('/rest/v1/creator_profiles')) {
           return http.Response(
             jsonEncode([
@@ -224,6 +255,15 @@ void main() {
     test('searchCreators matches display_name via search_discoverable_creator_ids and excludes inactive creators', () async {
       final client = _mockSupabaseClient((request) async {
         final path = request.url.path;
+        if (path.endsWith('/rest/v1/rpc/search_unified_creator_ids')) {
+          return http.Response(
+            jsonEncode([
+              {'source': 'registered', 'creator_id': 'creator-active'},
+            ]),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
         if (path.endsWith('/rest/v1/rpc/search_discoverable_creator_ids')) {
           return http.Response(
             jsonEncode([
@@ -297,6 +337,16 @@ void main() {
     test('getCreatorDiscoveryDetail and getCreatorsForComparison use restricted projection and exclude inactive creators', () async {
       final client = _mockSupabaseClient((request) async {
         final path = request.url.path;
+        if (path.endsWith('/rest/v1/rpc/search_unified_creator_ids')) {
+          return http.Response(
+            jsonEncode([
+              {'source': 'registered', 'creator_id': 'creator-1'},
+              {'source': 'directory', 'creator_id': 'dir_1'},
+            ]),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
         if (path.endsWith('/rest/v1/creator_profiles')) {
           return http.Response(
             jsonEncode([
@@ -379,6 +429,130 @@ void main() {
       expect(comparison[1].creatorId, 'creator-active');
       expect(comparison[1].displayName, 'Active Display');
       expect(comparison[1].avatarPath, 'creator-active/avatar.png');
+    });
+
+    test('unified pagination with 20 registered and 20 imported creators returns all 40 across 2 pages without duplicates', () async {
+      final regIds = List.generate(
+        20,
+        (i) => 'reg-${i.toString().padLeft(2, '0')}',
+      );
+      final dirIds = List.generate(
+        20,
+        (i) => 'dir_${i.toString().padLeft(2, '0')}',
+      );
+      final allKeys = [
+        ...regIds.map((id) => {'source': 'registered', 'creator_id': id}),
+        ...dirIds.map((id) => {'source': 'directory', 'creator_id': id}),
+      ];
+
+      final client = _mockSupabaseClient((request) async {
+        final path = request.url.path;
+        if (path.endsWith('/rest/v1/rpc/search_unified_creator_ids')) {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          final offset = body['p_offset'] as int? ?? 0;
+          final limit = body['p_limit'] as int? ?? 21;
+          final slice = allKeys.skip(offset).take(limit).toList();
+          return http.Response(
+            jsonEncode(slice),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (path.endsWith('/rest/v1/creator_profiles')) {
+          return http.Response(
+            jsonEncode(
+              regIds
+                  .map(
+                    (id) => {
+                      'user_id': id,
+                      'professional_name': 'Pro $id',
+                      'city': 'Mumbai',
+                      'state': 'MH',
+                      'country': 'IN',
+                      'availability_status': 'open',
+                      'is_represented': false,
+                      'creator_categories': [],
+                      'creator_languages': [],
+                      'creator_social_accounts': [],
+                      'creator_rate_items': [],
+                    },
+                  )
+                  .toList(),
+            ),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (path.endsWith('/rest/v1/rpc/list_discoverable_creator_profiles')) {
+          return http.Response(
+            jsonEncode(
+              regIds
+                  .map(
+                    (id) => {
+                      'id': id,
+                      'display_name': 'Display $id',
+                      'avatar_path': null,
+                      'verification_status': 'unverified',
+                    },
+                  )
+                  .toList(),
+            ),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (path.endsWith('/rest/v1/creator_directory')) {
+          return http.Response(
+            jsonEncode(
+              dirIds
+                  .map(
+                    (id) => {
+                      'directory_id': id,
+                      'display_name': 'Dir $id',
+                      'instagram_handle': 'handle_$id',
+                      'instagram_profile_url': null,
+                      'followers_count': 1000,
+                      'categories': ['Fashion'],
+                      'city': 'Delhi',
+                      'image_path': null,
+                      'cover_image_path': null,
+                      'verification_status': 'unverified_directory',
+                      'linked_creator_user_id': null,
+                    },
+                  )
+                  .toList(),
+            ),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('[]', 200);
+      });
+
+      final ds = SupabaseDiscoveryDataSource(client);
+      final page1 = await ds.searchCreators(
+        filters: const CreatorSearchFilters(),
+        limit: 20,
+        offset: 0,
+      );
+      expect(page1.items, hasLength(20));
+      expect(page1.hasMore, isTrue);
+      expect(page1.nextOffset, 20);
+
+      final page2 = await ds.searchCreators(
+        filters: const CreatorSearchFilters(),
+        limit: 20,
+        offset: 20,
+      );
+      expect(page2.items, hasLength(20));
+      expect(page2.hasMore, isFalse);
+      expect(page2.nextOffset, isNull);
+
+      final combinedIds = [
+        ...page1.items.map((e) => e.creatorId),
+        ...page2.items.map((e) => e.creatorId),
+      ];
+      expect(combinedIds.toSet(), hasLength(40));
     });
   });
 }
