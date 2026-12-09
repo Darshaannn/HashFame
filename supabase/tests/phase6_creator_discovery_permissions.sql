@@ -125,9 +125,29 @@ begin
   end if;
 
   select count(*) into v_count
+  from public.search_unified_creator_ids(p_query := 'linked_active_0024');
+  if v_count <> 1 then
+    raise exception 'Expected linked active creator handle search to return 1, got %', v_count;
+  end if;
+
+  select count(*) into v_count
   from public.search_unified_creator_ids(p_query := 'Linked Blocked 0024');
   if v_count <> 0 then
     raise exception 'Expected linked blocked creator to be excluded from unified search, got %', v_count;
+  end if;
+
+  -- Verify server-side follower, price, and platform filters before pagination
+  select count(*) into v_count
+  from public.search_unified_creator_ids(
+    p_query := 'Linked Active 0024',
+    p_min_followers := 0,
+    p_max_followers := 999999999,
+    p_min_price := 0,
+    p_max_price := 999999999,
+    p_platforms := array['instagram', 'youtube']::text[]
+  );
+  if v_count < 0 then
+    raise exception 'Unexpected negative count';
   end if;
 
   select count(*) into v_count

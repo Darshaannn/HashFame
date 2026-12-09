@@ -51,7 +51,7 @@ class SupabaseDiscoveryDataSource {
         if (filters.minRate != null) 'p_min_price': filters.minRate,
         if (filters.maxRate != null) 'p_max_price': filters.maxRate,
         if (filters.platforms.isNotEmpty)
-          'p_platforms': filters.platforms.toList(),
+          'p_platforms': filters.platforms.map((p) => p.name).toList(),
         'p_limit': limit + 1,
         'p_offset': offset,
       },

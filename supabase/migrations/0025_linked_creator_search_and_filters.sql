@@ -2,6 +2,16 @@
 -- 1. Allow searching registered creators by their linked creator_directory display_name or instagram_handle.
 -- 2. Move follower count, price, and platform filtering into search_unified_creator_ids before LIMIT/OFFSET.
 
+drop function if exists public.search_unified_creator_ids(
+  text,
+  text,
+  text,
+  public.availability_status,
+  boolean,
+  int,
+  int
+);
+
 create or replace function public.search_unified_creator_ids(
   p_query text default null,
   p_city text default null,
@@ -63,7 +73,7 @@ begin
       and (
         p_min_followers is null
         or (
-          select sum(csa.follower_count)
+          select sum(csa.user_provided_follower_count)
           from public.creator_social_accounts csa
           where csa.user_id = cp.user_id
         ) >= p_min_followers
@@ -71,7 +81,7 @@ begin
       and (
         p_max_followers is null
         or (
-          select sum(csa.follower_count)
+          select sum(csa.user_provided_follower_count)
           from public.creator_social_accounts csa
           where csa.user_id = cp.user_id
         ) <= p_max_followers
