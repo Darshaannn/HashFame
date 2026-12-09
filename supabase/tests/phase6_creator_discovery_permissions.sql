@@ -120,8 +120,14 @@ begin
 
   select count(*) into v_count
   from public.search_unified_creator_ids(p_query := 'Linked Active 0024');
+  if v_count <> 1 then
+    raise exception 'Expected linked active creator to be returned once by unified search, got %', v_count;
+  end if;
+
+  select count(*) into v_count
+  from public.search_unified_creator_ids(p_query := 'Linked Blocked 0024');
   if v_count <> 0 then
-    raise exception 'Expected linked directory row to be deduplicated from unified search, got %', v_count;
+    raise exception 'Expected linked blocked creator to be excluded from unified search, got %', v_count;
   end if;
 
   select count(*) into v_count

@@ -44,6 +44,14 @@ class SupabaseDiscoveryDataSource {
           'p_availability': filters.availability!.wire,
         if (filters.isRepresented != null)
           'p_is_represented': filters.isRepresented,
+        if (filters.minFollowers != null)
+          'p_min_followers': filters.minFollowers,
+        if (filters.maxFollowers != null)
+          'p_max_followers': filters.maxFollowers,
+        if (filters.minRate != null) 'p_min_price': filters.minRate,
+        if (filters.maxRate != null) 'p_max_price': filters.maxRate,
+        if (filters.platforms.isNotEmpty)
+          'p_platforms': filters.platforms.toList(),
         'p_limit': limit + 1,
         'p_offset': offset,
       },
