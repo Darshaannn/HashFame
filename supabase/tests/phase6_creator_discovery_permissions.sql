@@ -92,6 +92,10 @@ begin
   -- Linked creator visibility: active linked creator is visible in creator_directory
   -- without duplicating in search_unified_creator_ids, while blocked linked creator is excluded.
   execute 'reset role';
+  insert into public.creator_profiles (user_id, professional_name, city)
+  values (v_inactive_id, 'Blocked Creator 0024', 'Mumbai')
+  on conflict (user_id) do nothing;
+
   insert into public.creator_directory (directory_id, display_name, instagram_handle, city, linked_creator_user_id)
   values
     ('dir_linked_active_0024', 'Linked Active 0024', 'linked_active_0024', 'Mumbai', v_creator_id),
@@ -116,9 +120,111 @@ begin
 
   select count(*) into v_count
   from public.search_unified_creator_ids(p_query := 'Linked Active 0024');
-  if v_count <> 0 then
-    raise exception 'Expected linked directory row to be deduplicated from unified search, got %', v_count;
+  if v_count <> 1 then
+    raise exception 'Expected linked active creator to be returned once by unified search, got %', v_count;
   end if;
+
+  select count(*) into v_count
+  from public.search_unified_creator_ids(p_query := 'linked_active_0024');
+  if v_count <> 1 then
+    raise exception 'Expected linked active creator handle search to return 1, got %', v_count;
+  end if;
+
+  select count(*) into v_count
+  from public.search_unified_creator_ids(p_query := 'Linked Blocked 0024');
+  if v_count <> 0 then
+    raise exception 'Expected linked blocked creator to be excluded from unified search, got %', v_count;
+  end if;
+
+  -- Verify server-side follower, price, secondary-platform, and pagination filters
+  -- using an isolated creator (v_filter_creator_id) so existing rate/privacy assertions remain untouched.
+  execute 'reset role';
+  declare
+    v_filter_creator_id uuid := 'ffffffff-ffff-4fff-8fff-ffffffffffff'::uuid;
+    v_pad_id uuid;
+    v_i int;
+  begin
+    insert into auth.users (id, email)
+    values (v_filter_creator_id, 'filter_creator_0025@example.invalid')
+    on conflict (id) do nothing;
+
+    update public.profiles
+    set display_name = 'Filter Creator 0025',
+        account_state = 'active'
+    where id = v_filter_creator_id;
+
+    insert into public.creator_profiles (user_id, professional_name, city)
+    values (v_filter_creator_id, 'Filter Creator 0025', 'Pune')
+    on conflict (user_id) do nothing;
+
+    insert into public.creator_social_accounts (user_id, platform, handle, user_provided_follower_count)
+    values
+      (v_filter_creator_id, 'instagram', 'filter_ig_0025', 50000),
+      (v_filter_creator_id, 'youtube', 'filter_yt_0025', 15000)
+    on conflict do nothing;
+
+    insert into public.creator_rate_items (user_id, deliverable_type, custom_title, price_amount, currency, is_active)
+    values
+      (v_filter_creator_id, 'instagram_reel'::public.deliverable_type, 'Reel Package', 25000, 'INR', true)
+    on conflict do nothing;
+
+    -- Seed 20 deterministic non-matching registered creators that sort before v_filter_creator_id
+    for v_i in 1..20 loop
+      v_pad_id := ('00000000-0000-4000-8000-' || lpad(v_i::text, 12, '0'))::uuid;
+      insert into auth.users (id, email)
+      values (v_pad_id, 'pad_0025_' || v_i || '@example.invalid')
+      on conflict (id) do nothing;
+
+      update public.profiles
+      set display_name = 'Pad Creator 0025 ' || v_i,
+          account_state = 'active'
+      where id = v_pad_id;
+
+      insert into public.creator_profiles (user_id, professional_name, city)
+      values (v_pad_id, 'Pad Creator 0025 ' || v_i, 'Pune')
+      on conflict (user_id) do nothing;
+
+      insert into public.creator_social_accounts (user_id, platform, handle, user_provided_follower_count)
+      values (v_pad_id, 'instagram', 'pad_ig_0025_' || v_i, 100)
+      on conflict do nothing;
+    end loop;
+
+    execute 'set local role authenticated';
+    perform set_config('request.jwt.claims', json_build_object('sub', v_brand_id::text, 'role', 'authenticated')::text, true);
+
+    -- 1. Unfiltered page 1 (limit 20, offset 0) must NOT contain v_filter_creator_id
+    select count(*) into v_count
+    from public.search_unified_creator_ids(p_city := 'Pune', p_limit := 20, p_offset := 0)
+    where creator_id = v_filter_creator_id::text;
+    if v_count <> 0 then
+      raise exception 'Expected v_filter_creator_id to be absent from unfiltered page 1, got %', v_count;
+    end if;
+
+    -- 2. Unfiltered page 2 (limit 20, offset 20) MUST contain v_filter_creator_id
+    select count(*) into v_count
+    from public.search_unified_creator_ids(p_city := 'Pune', p_limit := 20, p_offset := 20)
+    where creator_id = v_filter_creator_id::text;
+    if v_count <> 1 then
+      raise exception 'Expected v_filter_creator_id on unfiltered page 2, got %', v_count;
+    end if;
+
+    -- 3. Filtered page 1 (followers + price + secondary platform 'youtube') moves v_filter_creator_id onto page 1
+    select count(*) into v_count
+    from public.search_unified_creator_ids(
+      p_city := 'Pune',
+      p_min_followers := 60000,
+      p_max_followers := 70000,
+      p_min_price := 20000,
+      p_max_price := 30000,
+      p_platforms := array['youtube']::text[],
+      p_limit := 20,
+      p_offset := 0
+    )
+    where creator_id = v_filter_creator_id::text;
+    if v_count <> 1 then
+      raise exception 'Expected v_filter_creator_id on filtered page 1, got %', v_count;
+    end if;
+  end;
 
   select count(*) into v_count
   from public.profiles

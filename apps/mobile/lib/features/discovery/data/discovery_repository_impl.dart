@@ -44,6 +44,14 @@ class SupabaseDiscoveryDataSource {
           'p_availability': filters.availability!.wire,
         if (filters.isRepresented != null)
           'p_is_represented': filters.isRepresented,
+        if (filters.minFollowers != null)
+          'p_min_followers': filters.minFollowers,
+        if (filters.maxFollowers != null)
+          'p_max_followers': filters.maxFollowers,
+        if (filters.minRate != null) 'p_min_price': filters.minRate,
+        if (filters.maxRate != null) 'p_max_price': filters.maxRate,
+        if (filters.platforms.isNotEmpty)
+          'p_platforms': filters.platforms.map((p) => p.name).toList(),
         'p_limit': limit + 1,
         'p_offset': offset,
       },
@@ -89,9 +97,7 @@ class SupabaseDiscoveryDataSource {
         if (uid == null || !profileById.containsKey(uid)) continue;
         rowMap['profiles'] = profileById[uid];
         final item = _mapRowToDiscoveryItem(rowMap);
-        if (_matchesInMemoryFilters(item, filters)) {
-          regById[uid] = item;
-        }
+        regById[uid] = item;
       }
     }
 
@@ -120,9 +126,7 @@ class SupabaseDiscoveryDataSource {
           final item = _mapDirectoryRowToDiscoveryItem(
             Map<String, dynamic>.from(row as Map),
           );
-          if (_matchesInMemoryFilters(item, filters)) {
-            dirById[item.creatorId] = item;
-          }
+          dirById[item.creatorId] = item;
         }
       } catch (error) {
         logReadFailure('creator directory', error);
@@ -178,36 +182,6 @@ class SupabaseDiscoveryDataSource {
       availabilityStatus: AvailabilityStatus.open,
       isRepresented: false,
     );
-  }
-
-  bool _matchesInMemoryFilters(
-    CreatorDiscoveryItem item,
-    CreatorSearchFilters filters,
-  ) {
-    if (filters.minFollowers != null &&
-        (item.totalFollowers == null ||
-            item.totalFollowers! < filters.minFollowers!)) {
-      return false;
-    }
-    if (filters.maxFollowers != null &&
-        (item.totalFollowers == null ||
-            item.totalFollowers! > filters.maxFollowers!)) {
-      return false;
-    }
-    if (filters.minRate != null &&
-        (item.startingRate == null || item.startingRate! < filters.minRate!)) {
-      return false;
-    }
-    if (filters.maxRate != null &&
-        (item.startingRate == null || item.startingRate! > filters.maxRate!)) {
-      return false;
-    }
-    if (filters.platforms.isNotEmpty &&
-        (item.primaryPlatform == null ||
-            !filters.platforms.contains(item.primaryPlatform))) {
-      return false;
-    }
-    return true;
   }
 
   CreatorDiscoveryItem _mapRowToDiscoveryItem(Map<String, dynamic> row) {
