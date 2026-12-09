@@ -137,61 +137,92 @@ begin
   end if;
 
   -- Verify server-side follower, price, secondary-platform, and pagination filters
+  -- using an isolated creator (v_filter_creator_id) so existing rate/privacy assertions remain untouched.
   execute 'reset role';
-  insert into public.creator_social_accounts (user_id, platform, handle, user_provided_follower_count, is_primary)
-  values
-    (v_creator_id, 'instagram', 'creator_ig_0024', 50000, true),
-    (v_creator_id, 'youtube', 'creator_yt_0024', 15000, false)
-  on conflict do nothing;
+  declare
+    v_filter_creator_id uuid := 'ffffffff-ffff-4fff-8fff-ffffffffffff'::uuid;
+    v_pad_id uuid;
+    v_i int;
+  begin
+    insert into auth.users (id, email)
+    values (v_filter_creator_id, 'filter_creator_0025@example.invalid')
+    on conflict (id) do nothing;
 
-  insert into public.creator_rate_items (user_id, title, price_amount, currency, is_active)
-  values
-    (v_creator_id, 'Reel Package', 25000, 'INR', true)
-  on conflict do nothing;
+    insert into public.profiles (id, display_name, account_state, onboarding_completed)
+    values (v_filter_creator_id, 'Filter Creator 0025', 'active', true)
+    on conflict (id) do update set account_state = 'active', onboarding_completed = true;
 
-  -- Seed 20 non-matching directory records (100 followers) before checking filtered page 1
-  insert into public.creator_directory (directory_id, display_name, instagram_handle, city, followers_count)
-  select
-    'dir_low_0025_' || g,
-    'Low Follower 0025 ' || g,
-    'low_0025_' || g,
-    'Mumbai',
-    100
-  from generate_series(1, 20) as g
-  on conflict (directory_id) do nothing;
+    insert into public.creator_profiles (user_id, professional_name, city)
+    values (v_filter_creator_id, 'Filter Creator 0025', 'Pune')
+    on conflict (user_id) do nothing;
 
-  execute 'set local role authenticated';
-  perform set_config('request.jwt.claims', json_build_object('sub', v_brand_id::text, 'role', 'authenticated')::text, true);
+    insert into public.creator_social_accounts (user_id, platform, handle, user_provided_follower_count)
+    values
+      (v_filter_creator_id, 'instagram', 'filter_ig_0025', 50000),
+      (v_filter_creator_id, 'youtube', 'filter_yt_0025', 15000)
+    on conflict do nothing;
 
-  -- 1. Min/max followers (total = 65000) + min/max price (25000) + secondary platform ('youtube')
-  select count(*) into v_count
-  from public.search_unified_creator_ids(
-    p_query := 'Linked Active 0024',
-    p_min_followers := 60000,
-    p_max_followers := 70000,
-    p_min_price := 20000,
-    p_max_price := 30000,
-    p_platforms := array['youtube']::text[],
-    p_limit := 20,
-    p_offset := 0
-  )
-  where creator_id = v_creator_id::text;
-  if v_count <> 1 then
-    raise exception 'Expected v_creator_id to match follower, price, and secondary platform filters, got %', v_count;
-  end if;
+    insert into public.creator_rate_items (user_id, deliverable_type, custom_title, price_amount, currency, is_active)
+    values
+      (v_filter_creator_id, 'reel'::public.deliverable_type, 'Reel Package', 25000, 'INR', true)
+    on conflict do nothing;
 
-  -- 2. 20 non-matching records must not crowd out matching records on filtered page 1
-  select count(*) into v_count
-  from public.search_unified_creator_ids(
-    p_city := 'Mumbai',
-    p_min_followers := 60000,
-    p_limit := 20,
-    p_offset := 0
-  )
-  where creator_id = v_creator_id::text;
-  if v_count <> 1 then
-    raise exception 'Expected matching creator on filtered page 1 despite 20 non-matching rows, got %', v_count;
-  end if;
+    -- Seed 20 deterministic non-matching registered creators that sort before v_filter_creator_id
+    for v_i in 1..20 loop
+      v_pad_id := ('00000000-0000-4000-8000-' || lpad(v_i::text, 12, '0'))::uuid;
+      insert into auth.users (id, email)
+      values (v_pad_id, 'pad_0025_' || v_i || '@example.invalid')
+      on conflict (id) do nothing;
+
+      insert into public.profiles (id, display_name, account_state, onboarding_completed)
+      values (v_pad_id, 'Pad Creator 0025 ' || v_i, 'active', true)
+      on conflict (id) do update set account_state = 'active', onboarding_completed = true;
+
+      insert into public.creator_profiles (user_id, professional_name, city)
+      values (v_pad_id, 'Pad Creator 0025 ' || v_i, 'Pune')
+      on conflict (user_id) do nothing;
+
+      insert into public.creator_social_accounts (user_id, platform, handle, user_provided_follower_count)
+      values (v_pad_id, 'instagram', 'pad_ig_0025_' || v_i, 100)
+      on conflict do nothing;
+    end loop;
+
+    execute 'set local role authenticated';
+    perform set_config('request.jwt.claims', json_build_object('sub', v_brand_id::text, 'role', 'authenticated')::text, true);
+
+    -- 1. Unfiltered page 1 (limit 20, offset 0) must NOT contain v_filter_creator_id
+    select count(*) into v_count
+    from public.search_unified_creator_ids(p_city := 'Pune', p_limit := 20, p_offset := 0)
+    where creator_id = v_filter_creator_id::text;
+    if v_count <> 0 then
+      raise exception 'Expected v_filter_creator_id to be absent from unfiltered page 1, got %', v_count;
+    end if;
+
+    -- 2. Unfiltered page 2 (limit 20, offset 20) MUST contain v_filter_creator_id
+    select count(*) into v_count
+    from public.search_unified_creator_ids(p_city := 'Pune', p_limit := 20, p_offset := 20)
+    where creator_id = v_filter_creator_id::text;
+    if v_count <> 1 then
+      raise exception 'Expected v_filter_creator_id on unfiltered page 2, got %', v_count;
+    end if;
+
+    -- 3. Filtered page 1 (followers + price + secondary platform 'youtube') moves v_filter_creator_id onto page 1
+    select count(*) into v_count
+    from public.search_unified_creator_ids(
+      p_city := 'Pune',
+      p_min_followers := 60000,
+      p_max_followers := 70000,
+      p_min_price := 20000,
+      p_max_price := 30000,
+      p_platforms := array['youtube']::text[],
+      p_limit := 20,
+      p_offset := 0
+    )
+    where creator_id = v_filter_creator_id::text;
+    if v_count <> 1 then
+      raise exception 'Expected v_filter_creator_id on filtered page 1, got %', v_count;
+    end if;
+  end;
 
   select count(*) into v_count
   from public.profiles
