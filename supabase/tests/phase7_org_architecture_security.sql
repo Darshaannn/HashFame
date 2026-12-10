@@ -100,6 +100,22 @@ begin
   exception when check_violation then
     null;
   end;
+
+  -- 5. Checkpoint D: Direct membership table write blocked; viewer blocked from org writes
+  begin
+    insert into public.organization_memberships (organization_id, user_id, membership_role, membership_status)
+    values (v_org_id, v_creator_id, 'owner'::public.membership_role, 'active');
+    raise exception 'Expected direct organization_memberships INSERT to fail';
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  -- Cross-org user cannot update organizations
+  perform set_config('request.jwt.claims', json_build_object('sub', v_creator_id::text, 'role', 'authenticated', 'email', 'creator_0027@example.invalid')::text, true);
+  update public.organizations set name = 'Hacked Org' where id = v_org_id;
+  if found then
+    raise exception 'Expected cross-org organizations UPDATE to affect 0 rows';
+  end if;
 end $$;
 
 rollback;
