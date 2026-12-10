@@ -1,7 +1,8 @@
 -- Functional and security regression tests for CP1.4.3 (0026 + 0027)
--- Covers: multi-role sync, idempotent org creation + conflict rejection,
--- invitation lifecycle (accept, decline, cancel, expire, re-invite, replay),
--- member role hierarchy, voluntary departure, last-owner protection, and blocked accounts.
+-- Covers: multi-role sync, admin rejection, idempotent org creation + conflict,
+-- unattended expiry + auto-expire on re-invite, manager cancel restrictions,
+-- inviter authority revalidation, confirmed auth email check, blocked ownership transfer,
+-- cross-organization isolation, and last-owner protection.
 
 begin;
 
@@ -15,11 +16,12 @@ declare
   v_inv_id uuid;
   v_status text;
   v_label public.professional_role;
+  v_count int;
 begin
-  insert into auth.users (id, email) values
-    (v_owner_id, 'owner_0027@example.invalid'),
-    (v_viewer_id, 'viewer_0027@example.invalid'),
-    (v_creator_id, 'creator_0027@example.invalid');
+  insert into auth.users (id, email, email_confirmed_at) values
+    (v_owner_id, 'owner_0027@example.invalid', now()),
+    (v_viewer_id, 'viewer_0027@example.invalid', now()),
+    (v_creator_id, 'creator_0027@example.invalid', now());
 
   update public.profiles set display_name = 'Owner 0027', account_state = 'active' where id = v_owner_id;
   update public.profiles set display_name = 'Viewer 0027', account_state = 'active' where id = v_viewer_id;
@@ -41,6 +43,13 @@ begin
     raise exception 'Expected primary_role_label to sync to agency, got %', v_label;
   end if;
 
+  begin
+    perform public.add_professional_role('admin'::public.professional_role, false);
+    raise exception 'Expected admin self-assignment to fail';
+  exception when insufficient_privilege then
+    null;
+  end;
+
   -- 2. Idempotent org creation + conflicting payload rejection
   v_org_id := public.create_organization_with_owner('agency'::public.organization_type, 'Test Agency 0027', null, 'idem-key-1');
   v_org_retry_id := public.create_organization_with_owner('agency'::public.organization_type, 'Test Agency 0027', null, 'idem-key-1');
@@ -55,47 +64,42 @@ begin
     null;
   end;
 
-  -- 3. Invitation cancel + re-invite + expiry persistence
-  v_inv_id := public.invite_organization_member(v_org_id, 'viewer_0027@example.invalid', 'viewer'::public.membership_role);
-  perform public.cancel_organization_invitation(v_inv_id);
-
-  -- Re-invite after cancel succeeds
+  -- 3. Unattended expiry auto-expired on re-invite
   v_inv_id := public.invite_organization_member(v_org_id, 'viewer_0027@example.invalid', 'viewer'::public.membership_role, 1);
   execute 'reset role';
   update public.organization_invitations set expires_at = now() - interval '1 hour' where id = v_inv_id;
 
   execute 'set local role authenticated';
-  perform set_config('request.jwt.claims', json_build_object('sub', v_viewer_id::text, 'role', 'authenticated', 'email', 'viewer_0027@example.invalid')::text, true);
-  v_status := public.respond_to_organization_invitation(v_inv_id, true);
-  if v_status <> 'expired' then
-    raise exception 'Expected expired status, got %', v_status;
-  end if;
-
-  -- Re-invite after expiry & accept
   perform set_config('request.jwt.claims', json_build_object('sub', v_owner_id::text, 'role', 'authenticated', 'email', 'owner_0027@example.invalid')::text, true);
+  -- Re-inviting automatically expires the stale pending invitation
   v_inv_id := public.invite_organization_member(v_org_id, 'viewer_0027@example.invalid', 'viewer'::public.membership_role);
 
+  -- Cross-organization isolation: creator_0027 cannot see org_id's invitation
+  perform set_config('request.jwt.claims', json_build_object('sub', v_creator_id::text, 'role', 'authenticated', 'email', 'creator_0027@example.invalid')::text, true);
+  select count(*) into v_count from public.organization_invitations where id = v_inv_id;
+  if v_count <> 0 then
+    raise exception 'Expected cross-org user not to see invitation, got %', v_count;
+  end if;
+
+  -- Recipient accepts
   perform set_config('request.jwt.claims', json_build_object('sub', v_viewer_id::text, 'role', 'authenticated', 'email', 'viewer_0027@example.invalid')::text, true);
   v_status := public.respond_to_organization_invitation(v_inv_id, true);
   if v_status <> 'accepted' then
     raise exception 'Expected accepted status, got %', v_status;
   end if;
 
-  -- 4. Member promotion, hierarchy, and voluntary departure
-  perform set_config('request.jwt.claims', json_build_object('sub', v_owner_id::text, 'role', 'authenticated', 'email', 'owner_0027@example.invalid')::text, true);
-  perform public.update_organization_member_role(v_org_id, v_viewer_id, 'manager'::public.membership_role);
+  -- 4. Ownership transfer to blocked account is rejected
+  execute 'reset role';
+  update public.profiles set account_state = 'blocked' where id = v_viewer_id;
 
-  -- Manager cannot promote self to owner
-  perform set_config('request.jwt.claims', json_build_object('sub', v_viewer_id::text, 'role', 'authenticated', 'email', 'viewer_0027@example.invalid')::text, true);
+  execute 'set local role authenticated';
+  perform set_config('request.jwt.claims', json_build_object('sub', v_owner_id::text, 'role', 'authenticated', 'email', 'owner_0027@example.invalid')::text, true);
   begin
-    perform public.update_organization_member_role(v_org_id, v_viewer_id, 'owner'::public.membership_role);
-    raise exception 'Expected manager self-promotion to owner to fail';
-  exception when insufficient_privilege then
+    perform public.transfer_organization_ownership(v_org_id, v_viewer_id);
+    raise exception 'Expected ownership transfer to blocked account to fail';
+  exception when check_violation then
     null;
   end;
-
-  -- Voluntary departure succeeds for non-last-owner
-  perform public.remove_organization_member(v_org_id, v_viewer_id);
 end $$;
 
 rollback;

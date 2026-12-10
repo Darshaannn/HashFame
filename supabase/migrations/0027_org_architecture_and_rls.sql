@@ -325,6 +325,14 @@ begin
     raise exception 'User is already an active member of this organization' using errcode = '23505';
   end if;
 
+  -- Automatically expire stale pending invitations before issuing a replacement
+  update public.organization_invitations
+  set status = 'expired'
+  where organization_id = p_organization_id
+    and lower(btrim(invited_email)) = v_email
+    and status = 'pending'
+    and expires_at <= now();
+
   insert into public.organization_invitations (organization_id, invited_email, role, invited_by, expires_at)
   values (
     p_organization_id,
@@ -353,11 +361,20 @@ set search_path = ''
 as $$
 declare
   v_uid uuid := auth.uid();
-  v_email text := lower(btrim(coalesce(auth.jwt() ->> 'email', '')));
+  v_email text;
   v_inv public.organization_invitations%rowtype;
 begin
   if v_uid is null or not private.is_active() then
     raise exception 'Active account required' using errcode = '42501';
+  end if;
+
+  select lower(btrim(u.email)) into v_email
+  from auth.users u
+  where u.id = v_uid
+    and u.email_confirmed_at is not null;
+
+  if v_email is null then
+    raise exception 'Confirmed email required to respond to invitation' using errcode = '42501';
   end if;
 
   select * into v_inv
@@ -381,15 +398,28 @@ begin
   where id = p_invitation_id;
 
   if p_accept then
+    -- Revalidate inviter authority at acceptance time
     if not exists (
-      select 1 from public.organization_memberships
-      where organization_id = v_inv.organization_id and user_id = v_uid and membership_status = 'active'
+      select 1
+      from public.profiles p
+      join public.organization_memberships om
+        on om.user_id = p.id and om.organization_id = v_inv.organization_id
+      where p.id = v_inv.invited_by
+        and p.account_state = 'active'
+        and om.membership_status = 'active'
+        and (
+          om.membership_role = 'owner'
+          or (om.membership_role = 'manager' and v_inv.role not in ('owner', 'manager'))
+        )
     ) then
-      insert into public.organization_memberships (organization_id, user_id, membership_role, membership_status)
-      values (v_inv.organization_id, v_uid, v_inv.role, 'active')
-      on conflict (organization_id, user_id)
-      do update set membership_role = excluded.membership_role, membership_status = 'active';
+      raise exception 'Inviter no longer has authority for this invitation' using errcode = '42501';
     end if;
+
+    insert into public.organization_memberships (organization_id, user_id, membership_role, membership_status)
+    values (v_inv.organization_id, v_uid, v_inv.role, 'active')
+    on conflict (organization_id, user_id)
+    do update set membership_role = excluded.membership_role, membership_status = 'active'
+    where public.organization_memberships.membership_status <> 'active';
     return 'accepted';
   end if;
 
@@ -424,6 +454,10 @@ begin
   end if;
   if not private.has_org_role(v_inv.organization_id, array['owner', 'manager']) then
     raise exception 'Insufficient organization permissions' using errcode = '42501';
+  end if;
+  if v_inv.role in ('owner', 'manager')
+     and not private.has_org_role(v_inv.organization_id, array['owner']) then
+    raise exception 'Only an owner can cancel an owner or manager invitation' using errcode = '42501';
   end if;
 
   update public.organization_invitations
@@ -547,10 +581,15 @@ begin
     raise exception 'Only an owner can transfer ownership' using errcode = '42501';
   end if;
   if not exists (
-    select 1 from public.organization_memberships
-    where organization_id = p_organization_id and user_id = p_new_owner_id and membership_status = 'active'
+    select 1
+    from public.organization_memberships om
+    join public.profiles p on p.id = om.user_id
+    where om.organization_id = p_organization_id
+      and om.user_id = p_new_owner_id
+      and om.membership_status = 'active'
+      and p.account_state = 'active'
   ) then
-    raise exception 'Target user must be an active organization member' using errcode = '23514';
+    raise exception 'Target user must be an active member with an active account' using errcode = '23514';
   end if;
 
   update public.organization_memberships
