@@ -184,7 +184,7 @@ begin
 
   if p_make_primary then
     update public.profiles
-    set primary_role_label = p_role::text
+    set primary_role_label = p_role
     where id = v_uid;
   end if;
 
