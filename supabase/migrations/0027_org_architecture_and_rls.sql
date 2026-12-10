@@ -224,7 +224,7 @@ begin
   where user_id = v_uid and status = 'active';
 
   update public.profiles
-  set primary_role_label = p_role::text
+  set primary_role_label = p_role
   where id = v_uid;
 end;
 $$;
