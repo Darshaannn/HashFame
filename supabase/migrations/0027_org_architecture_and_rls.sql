@@ -1,7 +1,7 @@
 -- 0027_org_architecture_and_rls.sql
 -- Multi-role, multi-organisation architecture, idempotent org creation,
--- team invitations, ownership transfer, last-owner protection,
--- explicit creator delegation, viewer write-protection, and audit logging.
+-- complete team invitation lifecycle, member role management, ownership transfer,
+-- last-owner protection, and explicit creator delegation.
 
 -- 1. Permission helper treating legacy 'member' as 'viewer'
 create or replace function private.has_org_role(p_org_id uuid, p_roles text[])
@@ -109,7 +109,7 @@ create policy org_invitations_read
 
 grant select on public.organization_invitations to authenticated;
 
--- 5. Explicit, revocable creator-specific delegation (supports independent managers with null organization_id)
+-- 5. Explicit, revocable creator-specific delegation
 create table if not exists public.creator_delegations (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid references public.organizations(id) on delete cascade,
@@ -146,10 +146,9 @@ create policy creator_delegations_read
     )
   );
 
--- Direct table writes revoked; must go through grant_creator_delegation / revoke_creator_delegation RPCs
 grant select on public.creator_delegations to authenticated;
 
--- 6. Multi-role RPCs (synchronized with profiles.primary_role_label)
+-- 6. Multi-role RPCs (concurrency-safe via row lock on profiles)
 create or replace function public.add_professional_role(
   p_role public.professional_role,
   p_make_primary boolean default false
@@ -169,6 +168,8 @@ begin
   if p_role = 'admin' then
     raise exception 'Cannot self-assign admin role' using errcode = '42501';
   end if;
+
+  perform 1 from public.profiles where id = v_uid for update;
 
   if p_make_primary then
     update public.professional_roles
@@ -212,6 +213,9 @@ begin
   if p_role = 'admin' then
     raise exception 'Cannot switch to admin role' using errcode = '42501';
   end if;
+
+  perform 1 from public.profiles where id = v_uid for update;
+
   if not exists (
     select 1 from public.professional_roles
     where user_id = v_uid and role_type = p_role and status = 'active'
@@ -232,7 +236,7 @@ $$;
 revoke all on function public.switch_primary_professional_role(public.professional_role) from public, anon;
 grant execute on function public.switch_primary_professional_role(public.professional_role) to authenticated;
 
--- 7. Idempotent, atomic organization creation
+-- 7. Concurrency-safe, idempotent organization creation with conflict detection
 create or replace function public.create_organization_with_owner(
   p_type public.organization_type,
   p_name text,
@@ -246,37 +250,45 @@ set search_path = ''
 as $$
 declare
   v_uid uuid := auth.uid();
-  v_org_id uuid;
+  v_org public.organizations%rowtype;
   v_key text := nullif(btrim(coalesce(p_idempotency_key, '')), '');
+  v_name text := btrim(p_name);
+  v_domain text := nullif(btrim(p_website_domain), '');
 begin
   if v_uid is null or not private.is_active() then
     raise exception 'Active account required' using errcode = '42501';
   end if;
 
-  if v_key is not null then
-    select id into v_org_id
-    from public.organizations
-    where created_by = v_uid and idempotency_key = v_key;
-    if v_org_id is not null then
-      return v_org_id;
-    end if;
+  insert into public.organizations (type, name, website_domain, created_by, idempotency_key)
+  values (p_type, v_name, v_domain, v_uid, v_key)
+  on conflict (created_by, idempotency_key) where idempotency_key is not null
+  do nothing
+  returning * into v_org;
+
+  if v_org.id is not null then
+    insert into public.organization_memberships (organization_id, user_id, membership_role, membership_status)
+    values (v_org.id, v_uid, 'owner', 'active');
+    return v_org.id;
   end if;
 
-  insert into public.organizations (type, name, website_domain, created_by, idempotency_key)
-  values (p_type, btrim(p_name), nullif(btrim(p_website_domain), ''), v_uid, v_key)
-  returning id into v_org_id;
+  select * into v_org
+  from public.organizations
+  where created_by = v_uid and idempotency_key = v_key;
 
-  insert into public.organization_memberships (organization_id, user_id, membership_role, membership_status)
-  values (v_org_id, v_uid, 'owner', 'active');
+  if v_org.type <> p_type
+     or v_org.name <> v_name
+     or coalesce(v_org.website_domain, '') <> coalesce(v_domain, '') then
+    raise exception 'Idempotency key reused with conflicting payload' using errcode = '23505';
+  end if;
 
-  return v_org_id;
+  return v_org.id;
 end;
 $$;
 
 revoke all on function public.create_organization_with_owner(public.organization_type, text, text, text) from public, anon;
 grant execute on function public.create_organization_with_owner(public.organization_type, text, text, text) to authenticated;
 
--- 8. Team invitation & membership RPCs
+-- 8. Complete team invitation & membership RPCs
 create or replace function public.invite_organization_member(
   p_organization_id uuid,
   p_email text,
@@ -291,6 +303,7 @@ as $$
 declare
   v_uid uuid := auth.uid();
   v_inv_id uuid;
+  v_email text := lower(btrim(p_email));
 begin
   if v_uid is null or not private.is_active() then
     raise exception 'Active account required' using errcode = '42501';
@@ -298,14 +311,24 @@ begin
   if not private.has_org_role(p_organization_id, array['owner', 'manager']) then
     raise exception 'Insufficient organization permissions' using errcode = '42501';
   end if;
-  if p_role = 'owner' and not private.has_org_role(p_organization_id, array['owner']) then
-    raise exception 'Only an owner can invite another owner' using errcode = '42501';
+  if p_role in ('owner', 'manager') and not private.has_org_role(p_organization_id, array['owner']) then
+    raise exception 'Only an owner can invite an owner or manager' using errcode = '42501';
+  end if;
+  if exists (
+    select 1
+    from public.organization_memberships om
+    join auth.users u on u.id = om.user_id
+    where om.organization_id = p_organization_id
+      and om.membership_status = 'active'
+      and lower(btrim(u.email)) = v_email
+  ) then
+    raise exception 'User is already an active member of this organization' using errcode = '23505';
   end if;
 
   insert into public.organization_invitations (organization_id, invited_email, role, invited_by, expires_at)
   values (
     p_organization_id,
-    lower(btrim(p_email)),
+    v_email,
     p_role,
     v_uid,
     now() + make_interval(hours => greatest(coalesce(p_expires_in_hours, 168), 1))
@@ -323,7 +346,7 @@ create or replace function public.respond_to_organization_invitation(
   p_invitation_id uuid,
   p_accept boolean
 )
-returns void
+returns text
 language plpgsql
 security definer
 set search_path = ''
@@ -345,12 +368,12 @@ begin
   if not found or v_inv.status <> 'pending' then
     raise exception 'Invitation is no longer pending' using errcode = '42501';
   end if;
-  if v_inv.expires_at <= now() then
-    update public.organization_invitations set status = 'expired' where id = p_invitation_id;
-    raise exception 'Invitation has expired' using errcode = '42501';
-  end if;
   if lower(btrim(v_inv.invited_email)) <> v_email then
     raise exception 'Invitation recipient mismatch' using errcode = '42501';
+  end if;
+  if v_inv.expires_at <= now() then
+    update public.organization_invitations set status = 'expired' where id = p_invitation_id;
+    return 'expired';
   end if;
 
   update public.organization_invitations
@@ -358,16 +381,151 @@ begin
   where id = p_invitation_id;
 
   if p_accept then
-    insert into public.organization_memberships (organization_id, user_id, membership_role, membership_status)
-    values (v_inv.organization_id, v_uid, v_inv.role, 'active')
-    on conflict (organization_id, user_id)
-    do update set membership_role = excluded.membership_role, membership_status = 'active';
+    if not exists (
+      select 1 from public.organization_memberships
+      where organization_id = v_inv.organization_id and user_id = v_uid and membership_status = 'active'
+    ) then
+      insert into public.organization_memberships (organization_id, user_id, membership_role, membership_status)
+      values (v_inv.organization_id, v_uid, v_inv.role, 'active')
+      on conflict (organization_id, user_id)
+      do update set membership_role = excluded.membership_role, membership_status = 'active';
+    end if;
+    return 'accepted';
   end if;
+
+  return 'declined';
 end;
 $$;
 
 revoke all on function public.respond_to_organization_invitation(uuid, boolean) from public, anon;
 grant execute on function public.respond_to_organization_invitation(uuid, boolean) to authenticated;
+
+create or replace function public.cancel_organization_invitation(p_invitation_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_inv public.organization_invitations%rowtype;
+begin
+  if v_uid is null or not private.is_active() then
+    raise exception 'Active account required' using errcode = '42501';
+  end if;
+
+  select * into v_inv
+  from public.organization_invitations
+  where id = p_invitation_id
+  for update;
+
+  if not found or v_inv.status <> 'pending' then
+    raise exception 'Invitation is not pending' using errcode = '42501';
+  end if;
+  if not private.has_org_role(v_inv.organization_id, array['owner', 'manager']) then
+    raise exception 'Insufficient organization permissions' using errcode = '42501';
+  end if;
+
+  update public.organization_invitations
+  set status = 'cancelled'
+  where id = p_invitation_id;
+end;
+$$;
+
+revoke all on function public.cancel_organization_invitation(uuid) from public, anon;
+grant execute on function public.cancel_organization_invitation(uuid) to authenticated;
+
+create or replace function public.update_organization_member_role(
+  p_organization_id uuid,
+  p_user_id uuid,
+  p_new_role public.membership_role
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_target public.organization_memberships%rowtype;
+begin
+  if v_uid is null or not private.is_active() then
+    raise exception 'Active account required' using errcode = '42501';
+  end if;
+  if not private.has_org_role(p_organization_id, array['owner', 'manager']) then
+    raise exception 'Insufficient organization permissions' using errcode = '42501';
+  end if;
+  if p_user_id = v_uid and not private.has_org_role(p_organization_id, array['owner']) then
+    raise exception 'Cannot change your own role' using errcode = '42501';
+  end if;
+
+  select * into v_target
+  from public.organization_memberships
+  where organization_id = p_organization_id and user_id = p_user_id and membership_status = 'active'
+  for update;
+
+  if not found then
+    raise exception 'Active member not found' using errcode = '23514';
+  end if;
+
+  if not private.has_org_role(p_organization_id, array['owner']) then
+    if v_target.membership_role in ('owner', 'manager') or p_new_role in ('owner', 'manager') then
+      raise exception 'Only an owner can manage owner or manager roles' using errcode = '42501';
+    end if;
+  end if;
+
+  update public.organization_memberships
+  set membership_role = p_new_role
+  where organization_id = p_organization_id and user_id = p_user_id;
+end;
+$$;
+
+revoke all on function public.update_organization_member_role(uuid, uuid, public.membership_role) from public, anon;
+grant execute on function public.update_organization_member_role(uuid, uuid, public.membership_role) to authenticated;
+
+create or replace function public.remove_organization_member(
+  p_organization_id uuid,
+  p_user_id uuid
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_target public.organization_memberships%rowtype;
+begin
+  if v_uid is null or not private.is_active() then
+    raise exception 'Active account required' using errcode = '42501';
+  end if;
+
+  select * into v_target
+  from public.organization_memberships
+  where organization_id = p_organization_id and user_id = p_user_id and membership_status = 'active'
+  for update;
+
+  if not found then
+    raise exception 'Active member not found' using errcode = '23514';
+  end if;
+
+  if p_user_id <> v_uid then
+    if not private.has_org_role(p_organization_id, array['owner', 'manager']) then
+      raise exception 'Insufficient organization permissions' using errcode = '42501';
+    end if;
+    if v_target.membership_role in ('owner', 'manager')
+       and not private.has_org_role(p_organization_id, array['owner']) then
+      raise exception 'Only an owner can remove an owner or manager' using errcode = '42501';
+    end if;
+  end if;
+
+  delete from public.organization_memberships
+  where organization_id = p_organization_id and user_id = p_user_id;
+end;
+$$;
+
+revoke all on function public.remove_organization_member(uuid, uuid) from public, anon;
+grant execute on function public.remove_organization_member(uuid, uuid) to authenticated;
 
 create or replace function public.transfer_organization_ownership(
   p_organization_id uuid,
@@ -384,6 +542,7 @@ begin
   if v_uid is null or not private.is_active() then
     raise exception 'Active account required' using errcode = '42501';
   end if;
+  perform 1 from public.organizations where id = p_organization_id for update;
   if not private.has_org_role(p_organization_id, array['owner']) then
     raise exception 'Only an owner can transfer ownership' using errcode = '42501';
   end if;
@@ -407,7 +566,7 @@ $$;
 revoke all on function public.transfer_organization_ownership(uuid, uuid) from public, anon;
 grant execute on function public.transfer_organization_ownership(uuid, uuid) to authenticated;
 
--- 9. Creator delegation RPCs (explicit creator consent)
+-- 9. Creator delegation RPCs
 create or replace function public.grant_creator_delegation(
   p_delegate_user_id uuid,
   p_organization_id uuid default null,
