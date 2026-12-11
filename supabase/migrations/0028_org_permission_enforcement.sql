@@ -77,7 +77,10 @@ create policy agency_creator_update
     private.is_active()
     and (
       creator_id = (select auth.uid())
-      or private.has_org_role(organization_id, array['owner', 'manager', 'editor'])
+      or (
+        private.has_org_role(organization_id, array['owner', 'manager', 'editor'])
+        and status <> 'accepted'
+      )
       or private.is_admin()
     )
   );
