@@ -112,10 +112,14 @@ begin
 
   -- Cross-org user cannot update organizations
   perform set_config('request.jwt.claims', json_build_object('sub', v_creator_id::text, 'role', 'authenticated', 'email', 'creator_0027@example.invalid')::text, true);
-  update public.organizations set name = 'Hacked Org' where id = v_org_id;
-  if found then
-    raise exception 'Expected cross-org organizations UPDATE to affect 0 rows';
-  end if;
+  begin
+    update public.organizations set name = 'Hacked Org' where id = v_org_id;
+    if found then
+      raise exception 'Expected cross-org organizations UPDATE to affect 0 rows';
+    end if;
+  exception when insufficient_privilege then
+    null;
+  end;
 end $$;
 
 rollback;
