@@ -41,6 +41,8 @@ declare
   v_creator_id uuid := gen_random_uuid();
   v_agency_a_user uuid := gen_random_uuid();
   v_agency_b_user uuid := gen_random_uuid();
+  v_agency_viewer uuid := gen_random_uuid();
+  v_agency_legacy uuid := gen_random_uuid();
   v_org_a_id uuid := gen_random_uuid();
   v_org_b_id uuid := gen_random_uuid();
   v_rel_a_id uuid;
@@ -54,7 +56,9 @@ begin
   values
     (v_creator_id, 'creator_0023_test@example.invalid'),
     (v_agency_a_user, 'agency_a_0023_test@example.invalid'),
-    (v_agency_b_user, 'agency_b_0023_test@example.invalid');
+    (v_agency_b_user, 'agency_b_0023_test@example.invalid'),
+    (v_agency_viewer, 'agency_viewer_0023_test@example.invalid'),
+    (v_agency_legacy, 'agency_legacy_0023_test@example.invalid');
 
   update public.profiles
   set display_name = 'Test Creator 0023', account_state = 'active'
@@ -68,6 +72,14 @@ begin
   set display_name = 'Agency B Member', account_state = 'active'
   where id = v_agency_b_user;
 
+  update public.profiles
+  set display_name = 'Agency Viewer', account_state = 'active'
+  where id = v_agency_viewer;
+
+  update public.profiles
+  set display_name = 'Agency Legacy Member', account_state = 'active'
+  where id = v_agency_legacy;
+
   insert into public.creator_profiles (user_id, professional_name)
   values (v_creator_id, 'Test Creator 0023');
 
@@ -79,7 +91,9 @@ begin
   insert into public.organization_memberships (organization_id, user_id, membership_role, membership_status)
   values
     (v_org_a_id, v_agency_a_user, 'owner', 'active'),
-    (v_org_b_id, v_agency_b_user, 'owner', 'active');
+    (v_org_b_id, v_agency_b_user, 'owner', 'active'),
+    (v_org_a_id, v_agency_viewer, 'viewer', 'active'),
+    (v_org_a_id, v_agency_legacy, 'member', 'active');
 
   -- Switch to authenticated role as Agency A member
   execute 'set local role authenticated';
@@ -99,7 +113,7 @@ begin
     null;
   end;
 
-  -- C) Agency A cannot accept on creator's behalf (consent preserved)
+  -- C) Agency A cannot accept or decline on creator's behalf (consent preserved)
   begin
     update public.agency_creator_relationships
     set status = 'accepted'
@@ -108,6 +122,36 @@ begin
   exception when insufficient_privilege then
     null;
   end;
+
+  begin
+    update public.agency_creator_relationships
+    set status = 'declined'
+    where id = v_rel_a_id;
+    raise exception 'Expected RLS check_violation when agency attempts to decline';
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  select status into v_status from public.agency_creator_relationships where id = v_rel_a_id;
+  if v_status <> 'pending' then
+    raise exception 'Expected pending status after denied agency consent transitions, got %', v_status;
+  end if;
+
+  -- Creator cannot cancel a pending invitation for the agency
+  perform set_config('request.jwt.claims', json_build_object('sub', v_creator_id::text, 'role', 'authenticated')::text, true);
+  begin
+    update public.agency_creator_relationships
+    set status = 'cancelled'
+    where id = v_rel_a_id;
+    raise exception 'Expected RLS check_violation when creator attempts to cancel';
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  select status into v_status from public.agency_creator_relationships where id = v_rel_a_id;
+  if v_status <> 'pending' then
+    raise exception 'Expected pending status after denied creator cancellation, got %', v_status;
+  end if;
 
   -- D) Creator accepts Agency A's invitation
   perform set_config('request.jwt.claims', json_build_object('sub', v_creator_id::text, 'role', 'authenticated')::text, true);
@@ -186,6 +230,11 @@ begin
     null;
   end;
 
+  select status into v_status from public.agency_creator_relationships where id = v_rel_b_id;
+  if v_status <> 'cancelled' then
+    raise exception 'Expected cancelled status after denied DELETE, got %', v_status;
+  end if;
+
   -- Verify terminal state transition (cancelled -> accepted) is rejected
   perform set_config('request.jwt.claims', json_build_object('sub', v_creator_id::text, 'role', 'authenticated')::text, true);
   begin
@@ -212,7 +261,55 @@ begin
   end if;
 
   insert into public.agency_creator_relationships (organization_id, creator_id, invited_by)
-  values (v_org_a_id, v_creator_id, v_agency_a_user);
+  values (v_org_a_id, v_creator_id, v_agency_a_user)
+  returning id into v_rel_a_id;
+
+  perform set_config('request.jwt.claims', json_build_object('sub', v_agency_viewer::text, 'role', 'authenticated')::text, true);
+  update public.agency_creator_relationships
+  set status = 'cancelled'
+  where id = v_rel_a_id;
+  get diagnostics v_rows = row_count;
+  if v_rows <> 0 then
+    raise exception 'Expected viewer cancellation to affect 0 rows, got %', v_rows;
+  end if;
+  select status into v_status from public.agency_creator_relationships where id = v_rel_a_id;
+  if v_status <> 'pending' then
+    raise exception 'Expected pending status after denied viewer cancellation, got %', v_status;
+  end if;
+
+  perform set_config('request.jwt.claims', json_build_object('sub', v_agency_legacy::text, 'role', 'authenticated')::text, true);
+  update public.agency_creator_relationships
+  set status = 'cancelled'
+  where id = v_rel_a_id;
+  get diagnostics v_rows = row_count;
+  if v_rows <> 0 then
+    raise exception 'Expected legacy member cancellation to affect 0 rows, got %', v_rows;
+  end if;
+  select status into v_status from public.agency_creator_relationships where id = v_rel_a_id;
+  if v_status <> 'pending' then
+    raise exception 'Expected pending status after denied legacy member cancellation, got %', v_status;
+  end if;
+
+  perform set_config('request.jwt.claims', json_build_object('sub', v_creator_id::text, 'role', 'authenticated')::text, true);
+  update public.agency_creator_relationships
+  set status = 'accepted'
+  where id = v_rel_a_id;
+  get diagnostics v_rows = row_count;
+  if v_rows <> 1 then
+    raise exception 'Expected 1 row updated on creator accept before revocation, got %', v_rows;
+  end if;
+
+  update public.agency_creator_relationships
+  set status = 'revoked'
+  where id = v_rel_a_id;
+  get diagnostics v_rows = row_count;
+  if v_rows <> 1 then
+    raise exception 'Expected 1 row updated on creator revocation, got %', v_rows;
+  end if;
+  select status into v_status from public.agency_creator_relationships where id = v_rel_a_id;
+  if v_status <> 'revoked' then
+    raise exception 'Expected revoked status after creator revocation, got %', v_status;
+  end if;
 
   select count(*) into v_count
   from public.agency_creator_relationships

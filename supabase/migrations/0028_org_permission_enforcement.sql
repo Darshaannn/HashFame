@@ -76,24 +76,17 @@ create policy agency_creator_update
   with check (
     private.is_active()
     and (
-      creator_id = (select auth.uid())
+      (
+        creator_id = (select auth.uid())
+        and status in ('accepted', 'declined', 'revoked')
+      )
       or (
         private.has_org_role(organization_id, array['owner', 'manager', 'editor'])
-        and status <> 'accepted'
+        and status in ('cancelled', 'revoked')
       )
       or private.is_admin()
     )
   );
 
 drop policy if exists agency_creator_delete on public.agency_creator_relationships;
-create policy agency_creator_delete
-  on public.agency_creator_relationships
-  for delete to authenticated
-  using (
-    private.is_active()
-    and (
-      creator_id = (select auth.uid())
-      or private.has_org_role(organization_id, array['owner', 'manager', 'editor'])
-      or private.is_admin()
-    )
-  );
+revoke delete on public.agency_creator_relationships from authenticated;
