@@ -18,7 +18,7 @@ create policy company_brands_insert
     )
   );
 
--- 3. Update: only active owners/managers (or admin); organisation_id immutable
+-- 3. Update: only active owners/managers (or admin); organisation_id immutable via trigger
 create policy company_brands_update
   on public.company_brands
   for update to authenticated
@@ -35,8 +35,27 @@ create policy company_brands_update
       private.has_org_role(organization_id, array['owner', 'manager'])
       or private.is_admin()
     )
-    and organization_id = old.organization_id
   );
+
+-- Trigger to prevent organisation_id reassignment
+create or replace function private.guard_company_brand_org_id()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.organization_id is distinct from old.organization_id then
+    raise exception 'Cannot modify organization_id' using errcode = '22023';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists company_brands_guard_org_id
+  on public.company_brands;
+create trigger company_brands_guard_org_id
+  before update on public.company_brands
+  for each row execute function private.guard_company_brand_org_id();
 
 -- 4. Delete: only active owners (or admin)
 create policy company_brands_delete

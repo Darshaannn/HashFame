@@ -136,9 +136,9 @@ begin
     (v_org_a_id, v_org_legacy, 'member', 'active'),
     (v_org_b_id, v_org_other, 'owner', 'active');
 
-  -- Create campaign
-  insert into public.campaigns (id, title, organization_id, budget_min, budget_max, content_deadline)
-  values (gen_random_uuid(), 'Test Campaign', v_org_a_id, 100, 200, now() + interval '30 days')
+  -- Create campaign (requires created_by and description)
+  insert into public.campaigns (id, title, organization_id, created_by, description, budget_min, budget_max, content_deadline)
+  values (gen_random_uuid(), 'Test Campaign', v_org_a_id, v_org_owner, 'Test campaign description', 100, 200, now() + interval '30 days')
   returning id into v_campaign_id;
 
   -- Create application
@@ -313,18 +313,33 @@ begin
     null;
   end;
 
-  -- K) Creator CANNOT submit for collaboration they don't own
-  insert into public.campaigns (id, title, organization_id, budget_min, budget_max, content_deadline)
-  values (gen_random_uuid(), 'Other Campaign', v_org_b_id, 100, 200, now() + interval '30 days')
+  -- K) Different creator CANNOT submit for collaboration they don't own
+  insert into public.campaigns (id, title, organization_id, created_by, description, budget_min, budget_max, content_deadline)
+  values (gen_random_uuid(), 'Other Campaign', v_org_b_id, v_org_other, 'Other campaign description', 100, 200, now() + interval '30 days')
   returning id into v_campaign_id;
 
   insert into public.campaign_applications (id, campaign_id, creator_id, status)
   values (gen_random_uuid(), v_campaign_id, v_creator_id, 'selected')
   returning id into v_application_id;
 
-  insert into public.collaborations (id, organization_id, campaign_id, application_id, creator_id, status)
-  values (gen_random_uuid(), v_org_b_id, v_campaign_id, v_application_id, v_creator_id, 'active')
-  returning id into v_collab_b_id;
+  -- Create a second creator
+  declare
+    v_creator_b_id uuid := gen_random_uuid();
+  begin
+    insert into auth.users (id, email)
+    values (v_creator_b_id, 'creator_b_test@example.invalid');
+    update public.profiles
+    set display_name = 'Creator B', account_state = 'active'
+    where id = v_creator_b_id;
+    insert into public.creator_profiles (user_id, professional_name)
+    values (v_creator_b_id, 'Creator B');
+    insert into public.organization_memberships (organization_id, user_id, membership_role, membership_status)
+    values (v_org_b_id, v_creator_b_id, 'member', 'active');
+
+    insert into public.collaborations (id, organization_id, campaign_id, application_id, creator_id, status)
+    values (gen_random_uuid(), v_org_b_id, v_campaign_id, v_application_id, v_creator_b_id, 'active')
+    returning id into v_collab_b_id;
+  end;
 
   perform set_config('request.jwt.claims', json_build_object('sub', v_creator_id::text, 'role', 'authenticated')::text, true);
   begin
@@ -334,9 +349,8 @@ begin
       p_content_link := 'https://example.com/other',
       p_creator_notes := 'Other submission'
     );
-    raise exception 'Expected exception when creator submits to collaboration they own but different org (should work actually)';
+    raise exception 'Expected exception when creator submits to collaboration they do not own';
   exception when sqlstate '42501' then
-    -- Actually this should work since creator owns it
     null;
   end;
 
