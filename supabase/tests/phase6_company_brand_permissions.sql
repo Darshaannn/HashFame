@@ -1,6 +1,6 @@
 -- Functional SQL tests for 0030_company_brand_permissions.sql
 -- Covers: structural checks, owner/manager write access, editor/viewer/legacy read-only,
--- organisation_id immutability, owner/admin delete, cross-org rejection.
+-- organisation_id immutability, owner/admin delete, cross-org rejection, blocked account rejection.
 
 begin;
 
@@ -24,7 +24,6 @@ begin
     raise exception 'RLS not enabled on company_brands';
   end if;
 
-  -- Verify new policies exist
   if not exists (
     select 1 from pg_policies
     where schemaname = 'public'
@@ -52,7 +51,6 @@ begin
     raise exception 'company_brands_delete policy missing';
   end if;
 
-  -- Verify old permissive write policy is gone
   if exists (
     select 1 from pg_policies
     where schemaname = 'public'
@@ -71,17 +69,18 @@ declare
   v_editor_id uuid := gen_random_uuid();
   v_viewer_id uuid := gen_random_uuid();
   v_legacy_id uuid := gen_random_uuid();
+  v_blocked_owner_id uuid := gen_random_uuid();
+  v_cross_org_user_id uuid := gen_random_uuid();
   v_org_a_id uuid := gen_random_uuid();
   v_org_b_id uuid := gen_random_uuid();
   v_org_c_id uuid := gen_random_uuid();
   v_brand_id uuid;
   v_count int;
   v_rows int;
-  v_original_industry text;
-  v_original_description text;
-  v_cross_org_user_id uuid := gen_random_uuid();
+  v_saved_industry text;
+  v_check_industry text;
 begin
-  -- Seed auth.users
+  -- Seed all auth.users (privileged, before role switch)
   insert into auth.users (id, email)
   values
     (v_owner_id, 'owner_test@example.invalid'),
@@ -89,38 +88,26 @@ begin
     (v_editor_id, 'editor_test@example.invalid'),
     (v_viewer_id, 'viewer_test@example.invalid'),
     (v_legacy_id, 'legacy_test@example.invalid'),
+    (v_blocked_owner_id, 'blocked_owner_test@example.invalid'),
     (v_cross_org_user_id, 'cross_org_test@example.invalid');
 
-  update public.profiles
-  set display_name = 'Test Owner', account_state = 'active'
-  where id = v_owner_id;
+  -- Set profiles (privileged)
+  update public.profiles set display_name = 'Test Owner', account_state = 'active' where id = v_owner_id;
+  update public.profiles set display_name = 'Test Manager', account_state = 'active' where id = v_manager_id;
+  update public.profiles set display_name = 'Test Editor', account_state = 'active' where id = v_editor_id;
+  update public.profiles set display_name = 'Test Viewer', account_state = 'active' where id = v_viewer_id;
+  update public.profiles set display_name = 'Test Legacy', account_state = 'active' where id = v_legacy_id;
+  update public.profiles set display_name = 'Blocked Owner', account_state = 'blocked' where id = v_blocked_owner_id;
+  update public.profiles set display_name = 'Cross Org User', account_state = 'active' where id = v_cross_org_user_id;
 
-  update public.profiles
-  set display_name = 'Test Manager', account_state = 'active'
-  where id = v_manager_id;
-
-  update public.profiles
-  set display_name = 'Test Editor', account_state = 'active'
-  where id = v_editor_id;
-
-  update public.profiles
-  set display_name = 'Test Viewer', account_state = 'active'
-  where id = v_viewer_id;
-
-  update public.profiles
-  set display_name = 'Test Legacy', account_state = 'active'
-  where id = v_legacy_id;
-
-  update public.profiles
-  set display_name = 'Cross Org User', account_state = 'active'
-  where id = v_cross_org_user_id;
-
+  -- Create organizations (privileged)
   insert into public.organizations (id, name, type, created_by)
   values
     (v_org_a_id, 'Brand Org A', 'brand', v_owner_id),
     (v_org_b_id, 'Brand Org B', 'brand', v_owner_id),
     (v_org_c_id, 'Brand Org C', 'brand', v_cross_org_user_id);
 
+  -- Create memberships (privileged)
   insert into public.organization_memberships (organization_id, user_id, membership_role, membership_status)
   values
     (v_org_a_id, v_owner_id, 'owner', 'active'),
@@ -128,6 +115,7 @@ begin
     (v_org_a_id, v_editor_id, 'editor', 'active'),
     (v_org_a_id, v_viewer_id, 'viewer', 'active'),
     (v_org_a_id, v_legacy_id, 'member', 'active'),
+    (v_org_a_id, v_blocked_owner_id, 'owner', 'active'),
     (v_org_b_id, v_owner_id, 'owner', 'active'),
     (v_org_c_id, v_cross_org_user_id, 'owner', 'active');
 
@@ -146,7 +134,7 @@ begin
   values (v_org_a_id, 'Test Brand B', 'Finance')
   returning id into v_brand_id;
 
-  -- C) Editor CANNOT create a brand (read-only)
+  -- C) Editor CANNOT create a brand (insufficient_privilege)
   perform set_config('request.jwt.claims', json_build_object('sub', v_editor_id::text, 'role', 'authenticated')::text, true);
   begin
     insert into public.company_brands (organization_id, name, industry)
@@ -196,9 +184,15 @@ begin
     raise exception 'Expected 1 row updated by manager, got %', v_rows;
   end if;
 
+  -- Save current industry for null-safe persistence checks
+  perform set_config('request.jwt.claims', json_build_object('sub', v_owner_id::text, 'role', 'authenticated')::text, true);
+  select industry into v_saved_industry from public.company_brands where id = v_brand_id;
+  if v_saved_industry is null then
+    raise exception 'Brand row not visible to owner before denial tests';
+  end if;
+
   -- H) Editor CANNOT update a brand - RLS filters to zero rows
   perform set_config('request.jwt.claims', json_build_object('sub', v_editor_id::text, 'role', 'authenticated')::text, true);
-  select industry into v_original_industry from public.company_brands where id = v_brand_id;
   update public.company_brands
   set industry = 'Editor attempt'
   where id = v_brand_id;
@@ -206,15 +200,16 @@ begin
   if v_rows <> 0 then
     raise exception 'Expected 0 rows updated by editor, got %', v_rows;
   end if;
-  -- Verify persisted data unchanged
-  select industry into v_original_industry from public.company_brands where id = v_brand_id;
-  if v_original_industry = 'Editor attempt' then
-    raise exception 'Editor update should not persist';
+
+  -- Verify persisted data unchanged via authorized observer (owner)
+  perform set_config('request.jwt.claims', json_build_object('sub', v_owner_id::text, 'role', 'authenticated')::text, true);
+  select industry into v_check_industry from public.company_brands where id = v_brand_id;
+  if v_check_industry is distinct from v_saved_industry then
+    raise exception 'Editor update should not persist; industry changed from % to %', v_saved_industry, v_check_industry;
   end if;
 
   -- I) Viewer CANNOT update a brand - RLS filters to zero rows
   perform set_config('request.jwt.claims', json_build_object('sub', v_viewer_id::text, 'role', 'authenticated')::text, true);
-  select industry into v_original_industry from public.company_brands where id = v_brand_id;
   update public.company_brands
   set industry = 'Viewer attempt'
   where id = v_brand_id;
@@ -222,14 +217,15 @@ begin
   if v_rows <> 0 then
     raise exception 'Expected 0 rows updated by viewer, got %', v_rows;
   end if;
-  select industry into v_original_industry from public.company_brands where id = v_brand_id;
-  if v_original_industry = 'Viewer attempt' then
-    raise exception 'Viewer update should not persist';
+
+  perform set_config('request.jwt.claims', json_build_object('sub', v_owner_id::text, 'role', 'authenticated')::text, true);
+  select industry into v_check_industry from public.company_brands where id = v_brand_id;
+  if v_check_industry is distinct from v_saved_industry then
+    raise exception 'Viewer update should not persist; industry changed from % to %', v_saved_industry, v_check_industry;
   end if;
 
   -- J) Legacy member CANNOT update a brand - RLS filters to zero rows
   perform set_config('request.jwt.claims', json_build_object('sub', v_legacy_id::text, 'role', 'authenticated')::text, true);
-  select industry into v_original_industry from public.company_brands where id = v_brand_id;
   update public.company_brands
   set industry = 'Legacy attempt'
   where id = v_brand_id;
@@ -237,9 +233,11 @@ begin
   if v_rows <> 0 then
     raise exception 'Expected 0 rows updated by legacy member, got %', v_rows;
   end if;
-  select industry into v_original_industry from public.company_brands where id = v_brand_id;
-  if v_original_industry = 'Legacy attempt' then
-    raise exception 'Legacy member update should not persist';
+
+  perform set_config('request.jwt.claims', json_build_object('sub', v_owner_id::text, 'role', 'authenticated')::text, true);
+  select industry into v_check_industry from public.company_brands where id = v_brand_id;
+  if v_check_industry is distinct from v_saved_industry then
+    raise exception 'Legacy member update should not persist; industry changed from % to %', v_saved_industry, v_check_industry;
   end if;
 
   -- K) organisation_id cannot be reassigned - trigger raises 22023
@@ -273,15 +271,15 @@ begin
   if v_rows <> 0 then
     raise exception 'Expected 0 rows deleted by manager, got %', v_rows;
   end if;
-  -- Verify brand still exists
+  -- Verify brand still exists via owner
+  perform set_config('request.jwt.claims', json_build_object('sub', v_owner_id::text, 'role', 'authenticated')::text, true);
   select count(*) into v_count from public.company_brands where id = v_brand_id;
-  if v_count = 0 then
-    raise exception 'Manager delete should not persist';
+  if v_count <> 1 then
+    raise exception 'Manager delete should not persist; brand count = %', v_count;
   end if;
 
-  -- N) Cross-org user cannot modify Org A's brand - genuinely separate membership
+  -- N) Cross-org user cannot modify Org A brand - genuinely separate membership
   perform set_config('request.jwt.claims', json_build_object('sub', v_cross_org_user_id::text, 'role', 'authenticated')::text, true);
-  select industry into v_original_industry from public.company_brands where id = v_brand_id;
   update public.company_brands
   set industry = 'Cross-org attempt'
   where id = v_brand_id;
@@ -289,25 +287,26 @@ begin
   if v_rows <> 0 then
     raise exception 'Expected 0 rows updated by cross-org user, got %', v_rows;
   end if;
-  select industry into v_original_industry from public.company_brands where id = v_brand_id;
-  if v_original_industry = 'Cross-org attempt' then
+
+  -- Verify persisted data unchanged via independent authorized observer (owner)
+  perform set_config('request.jwt.claims', json_build_object('sub', v_owner_id::text, 'role', 'authenticated')::text, true);
+  select industry into v_check_industry from public.company_brands where id = v_brand_id;
+  if v_check_industry is null then
+    raise exception 'Brand row not visible to owner after cross-org denial';
+  end if;
+  if v_check_industry = 'Cross-org attempt' then
     raise exception 'Cross-org update should not persist';
   end if;
 
-  -- O) Blocked/inactive user cannot write
-  update public.profiles
-  set account_state = 'blocked'
-  where id = v_owner_id;
+  -- O) Blocked owner cannot insert (dedicated pre-created blocked identity with valid org role)
+  perform set_config('request.jwt.claims', json_build_object('sub', v_blocked_owner_id::text, 'role', 'authenticated')::text, true);
   begin
     insert into public.company_brands (organization_id, name, industry)
     values (v_org_a_id, 'Blocked Owner Brand', 'Travel');
-    raise exception 'Expected insufficient_privilege when blocked user attempts insert';
+    raise exception 'Expected insufficient_privilege when blocked owner attempts insert';
   exception when insufficient_privilege then
     null;
   end;
-  update public.profiles
-  set account_state = 'active'
-  where id = v_owner_id;
 
   -- P) Read access preserved for all authenticated active members
   perform set_config('request.jwt.claims', json_build_object('sub', v_editor_id::text, 'role', 'authenticated')::text, true);
