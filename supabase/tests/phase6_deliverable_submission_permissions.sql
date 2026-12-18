@@ -1,12 +1,13 @@
 -- Functional SQL tests for 0031_deliverable_submission_permissions.sql
--- Covers: structural checks, creator-only submission, org owner/manager/editor review,
--- no self-approval, content immutability, collaboration_id immutability, version control,
--- blocked/inactive rejection, cross-org rejection.
+-- Covers: structural checks, RPC-only mutations, creator submission, org owner/manager/editor review,
+-- no self-approval, no repeated review, no superseded version review, no completed/cancelled review,
+-- no unauthorized cross-org review, content immutability, collaboration_id immutability,
+-- blocked/inactive rejection, read access preservation.
 -- Uses submit_deliverable_content and review_deliverable_submission RPCs as intended.
 
 begin;
 
--- 1. Structural checks: table, RLS, policies, and trigger
+-- 1. Structural checks: table, RLS, policies, triggers, and RPC grants
 do $$
 begin
   if not exists (
@@ -26,35 +27,56 @@ begin
     raise exception 'RLS not enabled on deliverable_submissions';
   end if;
 
-  -- Verify new policies exist
+  -- Verify deny policies exist (direct mutations blocked)
   if not exists (
     select 1 from pg_policies
     where schemaname = 'public'
       and tablename = 'deliverable_submissions'
-      and policyname = 'deliverable_subs_insert'
+      and policyname = 'deliverable_subs_no_insert'
   ) then
-    raise exception 'deliverable_subs_insert policy missing';
+    raise exception 'deliverable_subs_no_insert policy missing';
   end if;
 
   if not exists (
     select 1 from pg_policies
     where schemaname = 'public'
       and tablename = 'deliverable_submissions'
-      and policyname = 'deliverable_subs_update'
+      and policyname = 'deliverable_subs_no_update'
   ) then
-    raise exception 'deliverable_subs_update policy missing';
+    raise exception 'deliverable_subs_no_update policy missing';
   end if;
 
-  -- Verify transition trigger exists
+  -- Verify collaboration_id guard trigger exists
   if not exists (
     select 1 from pg_trigger t
     join pg_class c on t.tgrelid = c.oid
     join pg_namespace n on c.relnamespace = n.oid
     where n.nspname = 'public'
       and c.relname = 'deliverable_submissions'
-      and t.tgname = 'deliverable_submissions_transition'
+      and t.tgname = 'deliverable_submissions_guard_collab_id'
   ) then
-    raise exception 'deliverable_submissions_transition trigger missing';
+    raise exception 'deliverable_submissions_guard_collab_id trigger missing';
+  end if;
+
+  -- Verify RPCs have execute grants
+  if not exists (
+    select 1 from information_schema.routine_privileges
+    where routine_schema = 'public'
+      and routine_name = 'submit_deliverable_content'
+      and privilege_type = 'EXECUTE'
+      and grantee = 'authenticated'
+  ) then
+    raise exception 'submit_deliverable_content execute grant missing';
+  end if;
+
+  if not exists (
+    select 1 from information_schema.routine_privileges
+    where routine_schema = 'public'
+      and routine_name = 'review_deliverable_submission'
+      and privilege_type = 'EXECUTE'
+      and grantee = 'authenticated'
+  ) then
+    raise exception 'review_deliverable_submission execute grant missing';
   end if;
 end $$;
 
@@ -75,10 +97,13 @@ declare
   v_collab_id uuid;
   v_collab_b_id uuid;
   v_submission_id uuid;
+  v_submission_id_v2 uuid;
   v_count int;
   v_rows int;
   v_status text;
   v_result jsonb;
+  v_original_content_link text;
+  v_creator_notes text;
 begin
   -- Seed auth.users
   insert into auth.users (id, email)
@@ -151,7 +176,7 @@ begin
   values (gen_random_uuid(), v_org_a_id, v_campaign_id, v_application_id, v_creator_id, 'active')
   returning id into v_collab_id;
 
-  -- Switch to authenticated role as creator
+  -- Switch to authenticated role
   execute 'set local role authenticated';
 
   -- A) Creator can submit deliverable via RPC
@@ -163,16 +188,23 @@ begin
     p_creator_notes := 'Initial submission'
   );
   v_submission_id := v_result->>'id';
+  v_creator_notes := v_result->>'creator_notes';
+  v_original_content_link := v_result->>'content_link';
 
-  -- B) Creator CANNOT approve own submission via direct UPDATE (self-approval)
-  begin
-    update public.deliverable_submissions
-    set status = 'approved'
-    where id = v_submission_id;
-    raise exception 'Expected exception when creator attempts self-approval via UPDATE';
-  exception when insufficient_privilege then
-    null;
-  end;
+  -- B) Direct UPDATE by creator is denied (RLS)
+  perform set_config('request.jwt.claims', json_build_object('sub', v_creator_id::text, 'role', 'authenticated')::text, true);
+  update public.deliverable_submissions
+  set status = 'approved'
+  where id = v_submission_id;
+  get diagnostics v_rows = row_count;
+  if v_rows <> 0 then
+    raise exception 'Expected 0 rows updated by creator via direct UPDATE, got %', v_rows;
+  end if;
+  -- Verify status unchanged
+  select status into v_status from public.deliverable_submissions where id = v_submission_id;
+  if v_status <> 'submitted' then
+    raise exception 'Expected status submitted after denied UPDATE, got %', v_status;
+  end if;
 
   -- C) Owner can review (approve) submission via RPC
   perform set_config('request.jwt.claims', json_build_object('sub', v_org_owner::text, 'role', 'authenticated')::text, true);
@@ -186,9 +218,8 @@ begin
     raise exception 'Expected approved status, got %', v_status;
   end if;
 
-  -- D) Manager can review (request revision) - reset to submitted first via creator resubmit
+  -- D) Manager can review (request revision) - creator resubmits new version
   perform set_config('request.jwt.claims', json_build_object('sub', v_creator_id::text, 'role', 'authenticated')::text, true);
-  -- Creator resubmits revision (new submission row via RPC)
   v_result := public.submit_deliverable_content(
     p_collaboration_id := v_collab_id,
     p_deliverable_title := 'Video Draft',
@@ -229,7 +260,7 @@ begin
     raise exception 'Expected approved status from editor, got %', v_status;
   end if;
 
-  -- F) Viewer CANNOT review - creator resubmits first
+  -- F) Viewer CANNOT review via RPC
   perform set_config('request.jwt.claims', json_build_object('sub', v_creator_id::text, 'role', 'authenticated')::text, true);
   v_result := public.submit_deliverable_content(
     p_collaboration_id := v_collab_id,
@@ -256,7 +287,7 @@ begin
     raise exception 'Expected submitted status after denied viewer review, got %', v_status;
   end if;
 
-  -- G) Legacy member CANNOT review
+  -- G) Legacy member CANNOT review via RPC
   perform set_config('request.jwt.claims', json_build_object('sub', v_org_legacy::text, 'role', 'authenticated')::text, true);
   begin
     v_result := public.review_deliverable_submission(
@@ -274,7 +305,7 @@ begin
     raise exception 'Expected submitted status after denied legacy review, got %', v_status;
   end if;
 
-  -- H) Other organisation CANNOT review
+  -- H) Other organisation CANNOT review via RPC
   perform set_config('request.jwt.claims', json_build_object('sub', v_org_other::text, 'role', 'authenticated')::text, true);
   begin
     v_result := public.review_deliverable_submission(
@@ -292,28 +323,61 @@ begin
     raise exception 'Expected submitted status after denied other-org review, got %', v_status;
   end if;
 
-  -- I) Reviewer CANNOT modify creator-submitted content
-  perform set_config('request.jwt.claims', json_build_object('sub', v_org_owner::text, 'role', 'authenticated')::text, true);
+  -- I) Creator self-review denied (creator attempts to review their own submission)
+  -- Create a new submission first
+  perform set_config('request.jwt.claims', json_build_object('sub', v_creator_id::text, 'role', 'authenticated')::text, true);
+  v_result := public.submit_deliverable_content(
+    p_collaboration_id := v_collab_id,
+    p_deliverable_title := 'Video Draft',
+    p_content_link := 'https://example.com/video1_v5',
+    p_creator_notes := 'Another revision'
+  );
+  v_submission_id := v_result->>'id';
+
+  -- Same creator attempts to review (self-review prevention)
   begin
-    update public.deliverable_submissions
-    set content_link = 'https://hacked.example.com'
-    where id = v_submission_id;
-    raise exception 'Expected insufficient_privilege when reviewer modifies content_link';
-  exception when insufficient_privilege then
+    v_result := public.review_deliverable_submission(
+      p_submission_id := v_submission_id,
+      p_action := 'approve',
+      p_feedback := 'Self approval'
+    );
+    raise exception 'Expected exception when creator attempts self-review';
+  exception when sqlstate '42501' then
     null;
   end;
 
-  -- J) Collaboration_id cannot be reassigned
+  select status into v_status from public.deliverable_submissions where id = v_submission_id;
+  if v_status <> 'submitted' then
+    raise exception 'Expected submitted status after denied self-review, got %', v_status;
+  end if;
+
+  -- J) Reviewer CANNOT modify creator-submitted content via direct UPDATE
+  perform set_config('request.jwt.claims', json_build_object('sub', v_org_owner::text, 'role', 'authenticated')::text, true);
+  select content_link into v_original_content_link from public.deliverable_submissions where id = v_submission_id;
+  update public.deliverable_submissions
+  set content_link = 'https://hacked.example.com'
+  where id = v_submission_id;
+  get diagnostics v_rows = row_count;
+  if v_rows <> 0 then
+    raise exception 'Expected 0 rows updated by reviewer via direct UPDATE, got %', v_rows;
+  end if;
+  -- Verify content unchanged
+  select content_link into v_original_content_link from public.deliverable_submissions where id = v_submission_id;
+  if v_original_content_link = 'https://hacked.example.com' then
+    raise exception 'Reviewer direct UPDATE should not persist content change';
+  end if;
+
+  -- K) Collaboration_id cannot be reassigned - trigger raises 22023
   begin
     update public.deliverable_submissions
     set collaboration_id = v_collab_b_id
     where id = v_submission_id;
-    raise exception 'Expected check_violation when reassigning collaboration_id';
-  exception when check_violation then
+    raise exception 'Expected exception when reassigning collaboration_id';
+  exception when sqlstate '22023' then
     null;
   end;
 
-  -- K) Different creator CANNOT submit for collaboration they don't own
+  -- L) Different creator CANNOT submit for collaboration they don't own
   insert into public.campaigns (id, title, organization_id, created_by, description, budget_min, budget_max, content_deadline)
   values (gen_random_uuid(), 'Other Campaign', v_org_b_id, v_org_other, 'Other campaign description', 100, 200, now() + interval '30 days')
   returning id into v_campaign_id;
@@ -322,7 +386,7 @@ begin
   values (gen_random_uuid(), v_campaign_id, v_creator_id, 'selected')
   returning id into v_application_id;
 
-  -- Create a second creator
+  -- Create a second creator in Org B
   declare
     v_creator_b_id uuid := gen_random_uuid();
   begin
@@ -354,7 +418,7 @@ begin
     null;
   end;
 
-  -- L) Blocked creator cannot submit
+  -- M) Blocked creator cannot submit
   update public.profiles
   set account_state = 'blocked'
   where id = v_creator_id;
@@ -373,7 +437,7 @@ begin
   set account_state = 'active'
   where id = v_creator_id;
 
-  -- M) Blocked org member cannot review
+  -- N) Blocked org member cannot review
   update public.profiles
   set account_state = 'blocked'
   where id = v_org_owner;
@@ -391,7 +455,104 @@ begin
   set account_state = 'active'
   where id = v_org_owner;
 
-  -- N) Read access preserved for all participants
+  -- O) No repeated review of already reviewed submission
+  perform set_config('request.jwt.claims', json_build_object('sub', v_creator_id::text, 'role', 'authenticated')::text, true);
+  v_result := public.submit_deliverable_content(
+    p_collaboration_id := v_collab_id,
+    p_deliverable_title := 'Video Draft',
+    p_content_link := 'https://example.com/video1_v6',
+    p_creator_notes := 'Final version'
+  );
+  v_submission_id := v_result->>'id';
+
+  perform set_config('request.jwt.claims', json_build_object('sub', v_org_owner::text, 'role', 'authenticated')::text, true);
+  v_result := public.review_deliverable_submission(
+    p_submission_id := v_submission_id,
+    p_action := 'approve',
+    p_feedback := 'First approval'
+  );
+  select status into v_status from public.deliverable_submissions where id = v_submission_id;
+  if v_status <> 'approved' then
+    raise exception 'Expected approved after first review, got %', v_status;
+  end if;
+
+  -- Second review attempt on same submission
+  begin
+    v_result := public.review_deliverable_submission(
+      p_submission_id := v_submission_id,
+      p_action := 'request_revision',
+      p_feedback := 'Second review attempt'
+    );
+    raise exception 'Expected exception on repeated review';
+  exception when sqlstate '22023' then
+    null;
+  end;
+
+  -- P) No review of superseded version
+  perform set_config('request.jwt.claims', json_build_object('sub', v_creator_id::text, 'role', 'authenticated')::text, true);
+  v_result := public.submit_deliverable_content(
+    p_collaboration_id := v_collab_id,
+    p_deliverable_title := 'Video Draft',
+    p_content_link := 'https://example.com/video1_v7',
+    p_creator_notes := 'New version supersedes'
+  );
+  v_submission_id_v2 := v_result->>'id';
+
+  -- Try to review the old version (v6) which is now superseded
+  begin
+    v_result := public.review_deliverable_submission(
+      p_submission_id := v_submission_id,
+      p_action := 'approve',
+      p_feedback := 'Review superseded'
+    );
+    raise exception 'Expected exception when reviewing superseded version';
+  exception when sqlstate '22023' then
+    null;
+  end;
+
+  -- Q) No review of completed/cancelled collaboration
+  -- Create new collaboration, submit, approve, complete, then try to review
+  declare
+    v_completed_collab_id uuid;
+    v_completed_sub_id uuid;
+  begin
+    insert into public.collaborations (id, organization_id, campaign_id, application_id, creator_id, status)
+    values (gen_random_uuid(), v_org_a_id, v_campaign_id, v_application_id, v_creator_id, 'active')
+    returning id into v_completed_collab_id;
+
+    perform set_config('request.jwt.claims', json_build_object('sub', v_creator_id::text, 'role', 'authenticated')::text, true);
+    v_result := public.submit_deliverable_content(
+      p_collaboration_id := v_completed_collab_id,
+      p_deliverable_title := 'Completed Video',
+      p_content_link := 'https://example.com/completed',
+      p_creator_notes := 'For completion test'
+    );
+    v_completed_sub_id := v_result->>'id';
+
+    perform set_config('request.jwt.claims', json_build_object('sub', v_org_owner::text, 'role', 'authenticated')::text, true);
+    v_result := public.review_deliverable_submission(
+      p_submission_id := v_completed_sub_id,
+      p_action := 'approve',
+      p_feedback := 'Approved for completion'
+    );
+
+    -- Complete the collaboration
+    perform public.complete_collaboration(v_completed_collab_id, 'All deliverables approved');
+
+    -- Try to review after completion
+    begin
+      v_result := public.review_deliverable_submission(
+        p_submission_id := v_completed_sub_id,
+        p_action := 'request_revision',
+        p_feedback := 'Post-completion review'
+      );
+      raise exception 'Expected exception when reviewing completed collaboration';
+    exception when sqlstate '22023' then
+      null;
+    end;
+  end;
+
+  -- R) Read access preserved for all participants
   perform set_config('request.jwt.claims', json_build_object('sub', v_creator_id::text, 'role', 'authenticated')::text, true);
   select count(*) into v_count from public.deliverable_submissions where collaboration_id = v_collab_id;
   if v_count = 0 then

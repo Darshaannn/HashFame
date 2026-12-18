@@ -1,68 +1,34 @@
 -- 0031_deliverable_submission_permissions.sql
--- Enforce creator-only submission, org owner/manager/editor review, no self-approval,
--- no reassignment, no direct table writes bypassing RPCs.
--- Compatible with existing submit_deliverable_content, review_deliverable_submission RPCs.
+-- Enforce RPC-only deliverable submission workflow with authorization checks.
+-- Remove direct table mutation privileges; preserve legitimate SELECT.
 
--- 1. Replace permissive policies with granular ones
+-- 1. Drop permissive write policies and grants
 drop policy if exists deliverable_subs_insert on public.deliverable_submissions;
 drop policy if exists deliverable_subs_update on public.deliverable_submissions;
 drop policy if exists deliverable_subs_delete on public.deliverable_submissions;
 
--- 2. Read: all collaboration participants (existing policy is fine)
+revoke insert, update, delete on public.deliverable_submissions from authenticated;
+
+-- 2. Read: all collaboration participants (existing policy preserved)
 -- deliverable_subs_read stays as-is
 
--- 3. Insert: only the assigned creator when collaboration allows submissions
-create policy deliverable_subs_insert
+-- 3. Deny all direct mutations; RPCs use SECURITY DEFINER to bypass RLS
+create policy deliverable_subs_no_insert
   on public.deliverable_submissions
   for insert to authenticated
-  with check (
-    exists (
-      select 1 from public.collaborations c
-      where c.id = collaboration_id
-        and c.creator_id = (select auth.uid())
-        and c.status in ('active', 'submitted', 'revision_requested')
-    )
-    and private.is_active()
-  );
+  with check (false);
 
--- 4. Update: allow creator (for resubmit) or org owner/manager/editor/admin (for review)
---    collaboration_id immutable via trigger
-create policy deliverable_subs_update
+create policy deliverable_subs_no_update
   on public.deliverable_submissions
   for update to authenticated
-  using (
-    exists (
-      select 1 from public.collaborations c
-      where c.id = collaboration_id
-        and (
-          c.creator_id = (select auth.uid())
-          or private.has_org_role(c.organization_id, array['owner', 'manager', 'editor'])
-          or private.is_admin()
-        )
-    )
-    and private.is_active()
-  )
-  with check (
-    exists (
-      select 1 from public.collaborations c
-      where c.id = collaboration_id
-        and (
-          c.creator_id = (select auth.uid())
-          or private.has_org_role(c.organization_id, array['owner', 'manager', 'editor'])
-          or private.is_admin()
-        )
-    )
-    and private.is_active()
-  );
+  using (false)
+  with check (false);
 
--- 5. No direct DELETE - preserve history
-revoke delete on public.deliverable_submissions from authenticated;
+-- 4. Re-grant explicit RPC execution
+grant execute on function public.submit_deliverable_content(uuid, text, text, text) to authenticated;
+grant execute on function public.review_deliverable_submission(uuid, text, text) to authenticated;
 
--- 6. Enforce RPC-based workflow by strengthening the SECURITY DEFINER functions
---    The RLS policies above prevent direct table writes; these RPCs bypass RLS
---    so they must enforce authorization internally.
-
--- Submit Deliverable RPC (replaces 0013 version with active-account check)
+-- 5. Submit Deliverable RPC (SECURITY DEFINER with authorization)
 create or replace function public.submit_deliverable_content(
   p_collaboration_id uuid,
   p_deliverable_title text,
@@ -70,22 +36,28 @@ create or replace function public.submit_deliverable_content(
   p_creator_notes text default null
 )
 returns public.deliverable_submissions
-language plpgsql security definer set search_path = '' as $$
+language plpgsql
+security definer
+set search_path = ''
+as $$
 declare
   v_collab public.collaborations;
-  v_campaign public.campaigns;
   v_actor uuid := auth.uid();
   v_version int := 1;
   v_submission public.deliverable_submissions;
 begin
-  if v_actor is null then raise exception 'Authentication required' using errcode = '42501'; end if;
+  if v_actor is null then
+    raise exception 'Authentication required' using errcode = '42501';
+  end if;
 
   if not private.is_active() then
     raise exception 'Account is not active' using errcode = '42501';
   end if;
 
   select * into v_collab from public.collaborations where id = p_collaboration_id for update;
-  if not found then raise exception 'Collaboration not found' using errcode = 'P0002'; end if;
+  if not found then
+    raise exception 'Collaboration not found' using errcode = 'P0002';
+  end if;
 
   if v_collab.creator_id <> v_actor then
     raise exception 'Only the assigned creator can submit deliverables' using errcode = '42501';
@@ -142,40 +114,70 @@ begin
 end;
 $$;
 
--- Review Deliverable RPC (replaces 0013 version with role-based auth and self-review prevention)
+-- 6. Review Deliverable RPC (SECURITY DEFINER with comprehensive authorization)
 create or replace function public.review_deliverable_submission(
   p_submission_id uuid,
   p_action text,
   p_feedback text default null
 )
 returns public.deliverable_submissions
-language plpgsql security definer set search_path = '' as $$
+language plpgsql
+security definer
+set search_path = ''
+as $$
 declare
   v_submission public.deliverable_submissions;
   v_collab public.collaborations;
-  v_campaign public.campaigns;
   v_actor uuid := auth.uid();
   v_new_sub_status public.deliverable_submission_status;
   v_new_collab_status public.collaboration_status;
+  v_latest_version int;
 begin
-  if v_actor is null then raise exception 'Authentication required' using errcode = '42501'; end if;
+  if v_actor is null then
+    raise exception 'Authentication required' using errcode = '42501';
+  end if;
 
   if not private.is_active() then
     raise exception 'Account is not active' using errcode = '42501';
   end if;
 
   select * into v_submission from public.deliverable_submissions where id = p_submission_id for update;
-  if not found then raise exception 'Deliverable submission not found' using errcode = 'P0002'; end if;
+  if not found then
+    raise exception 'Deliverable submission not found' using errcode = 'P0002';
+  end if;
 
   select * into v_collab from public.collaborations where id = v_submission.collaboration_id for update;
-  if not found then raise exception 'Collaboration not found' using errcode = 'P0002'; end if;
+  if not found then
+    raise exception 'Collaboration not found' using errcode = 'P0002';
+  end if;
 
+  -- Prevent creator self-review (including dual-role users)
   if v_collab.creator_id = v_actor then
     raise exception 'Creators cannot review their own submissions' using errcode = '42501';
   end if;
 
+  -- Enforce org role or admin
   if not (private.has_org_role(v_collab.organization_id, array['owner', 'manager', 'editor']) or private.is_admin()) then
     raise exception 'Unauthorized to review deliverable' using errcode = '42501';
+  end if;
+
+  -- No review of completed/cancelled collaborations
+  if v_collab.status in ('completed', 'cancelled') then
+    raise exception 'Cannot review deliverable for completed or cancelled collaboration' using errcode = '22023';
+  end if;
+
+  -- No repeated review (submission must be in 'submitted' status)
+  if v_submission.status <> 'submitted' then
+    raise exception 'Submission has already been reviewed' using errcode = '22023';
+  end if;
+
+  -- No review of superseded versions
+  select coalesce(max(version), 0) into v_latest_version
+  from public.deliverable_submissions
+  where collaboration_id = v_collab.id and deliverable_title = v_submission.deliverable_title;
+
+  if v_submission.version < v_latest_version then
+    raise exception 'Cannot review superseded version' using errcode = '22023';
   end if;
 
   if p_action = 'approve' then
