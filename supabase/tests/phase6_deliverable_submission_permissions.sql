@@ -170,7 +170,7 @@ begin
     set status = 'approved'
     where id = v_submission_id;
     raise exception 'Expected exception when creator attempts self-approval via UPDATE';
-  exception when check_violation then
+  exception when insufficient_privilege then
     null;
   end;
 
@@ -298,8 +298,8 @@ begin
     update public.deliverable_submissions
     set content_link = 'https://hacked.example.com'
     where id = v_submission_id;
-    raise exception 'Expected check_violation when reviewer modifies content_link';
-  exception when check_violation then
+    raise exception 'Expected insufficient_privilege when reviewer modifies content_link';
+  exception when insufficient_privilege then
     null;
   end;
 

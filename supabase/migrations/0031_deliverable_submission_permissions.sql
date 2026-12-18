@@ -58,83 +58,205 @@ create policy deliverable_subs_update
 -- 5. No direct DELETE - preserve history
 revoke delete on public.deliverable_submissions from authenticated;
 
--- 6. Transition trigger to enforce valid status changes per role
---    Compatible with RPC workflow: submit_deliverable_content (insert), review_deliverable_submission (update status + review fields)
-create or replace function private.enforce_deliverable_submission_transition()
+-- 6. Enforce RPC-based workflow by strengthening the SECURITY DEFINER functions
+--    The RLS policies above prevent direct table writes; these RPCs bypass RLS
+--    so they must enforce authorization internally.
+
+-- Submit Deliverable RPC (replaces 0013 version with active-account check)
+create or replace function public.submit_deliverable_content(
+  p_collaboration_id uuid,
+  p_deliverable_title text,
+  p_content_link text,
+  p_creator_notes text default null
+)
+returns public.deliverable_submissions
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_collab public.collaborations;
+  v_campaign public.campaigns;
+  v_actor uuid := auth.uid();
+  v_version int := 1;
+  v_submission public.deliverable_submissions;
+begin
+  if v_actor is null then raise exception 'Authentication required' using errcode = '42501'; end if;
+
+  if not private.is_active() then
+    raise exception 'Account is not active' using errcode = '42501';
+  end if;
+
+  select * into v_collab from public.collaborations where id = p_collaboration_id for update;
+  if not found then raise exception 'Collaboration not found' using errcode = 'P0002'; end if;
+
+  if v_collab.creator_id <> v_actor then
+    raise exception 'Only the assigned creator can submit deliverables' using errcode = '42501';
+  end if;
+
+  if v_collab.status in ('completed', 'cancelled') then
+    raise exception 'Cannot submit deliverable for completed or cancelled collaboration' using errcode = '22023';
+  end if;
+
+  select coalesce(max(version), 0) + 1 into v_version
+  from public.deliverable_submissions
+  where collaboration_id = p_collaboration_id and deliverable_title = p_deliverable_title;
+
+  insert into public.deliverable_submissions (
+    collaboration_id,
+    deliverable_title,
+    content_link,
+    creator_notes,
+    status,
+    version,
+    submitted_at
+  )
+  values (
+    p_collaboration_id,
+    p_deliverable_title,
+    p_content_link,
+    p_creator_notes,
+    'submitted',
+    v_version,
+    now()
+  )
+  returning * into v_submission;
+
+  update public.collaborations
+  set status = 'submitted', updated_at = now()
+  where id = p_collaboration_id;
+
+  insert into public.collaboration_status_history (
+    collaboration_id,
+    from_status,
+    to_status,
+    changed_by,
+    reason
+  )
+  values (
+    p_collaboration_id,
+    v_collab.status,
+    'submitted',
+    v_actor,
+    format('Deliverable "%s" v%s submitted', p_deliverable_title, v_version)
+  );
+
+  return v_submission;
+end;
+$$;
+
+-- Review Deliverable RPC (replaces 0013 version with role-based auth and self-review prevention)
+create or replace function public.review_deliverable_submission(
+  p_submission_id uuid,
+  p_action text,
+  p_feedback text default null
+)
+returns public.deliverable_submissions
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_submission public.deliverable_submissions;
+  v_collab public.collaborations;
+  v_campaign public.campaigns;
+  v_actor uuid := auth.uid();
+  v_new_sub_status public.deliverable_submission_status;
+  v_new_collab_status public.collaboration_status;
+begin
+  if v_actor is null then raise exception 'Authentication required' using errcode = '42501'; end if;
+
+  if not private.is_active() then
+    raise exception 'Account is not active' using errcode = '42501';
+  end if;
+
+  select * into v_submission from public.deliverable_submissions where id = p_submission_id for update;
+  if not found then raise exception 'Deliverable submission not found' using errcode = 'P0002'; end if;
+
+  select * into v_collab from public.collaborations where id = v_submission.collaboration_id for update;
+  if not found then raise exception 'Collaboration not found' using errcode = 'P0002'; end if;
+
+  if v_collab.creator_id = v_actor then
+    raise exception 'Creators cannot review their own submissions' using errcode = '42501';
+  end if;
+
+  if not (private.has_org_role(v_collab.organization_id, array['owner', 'manager', 'editor']) or private.is_admin()) then
+    raise exception 'Unauthorized to review deliverable' using errcode = '42501';
+  end if;
+
+  if p_action = 'approve' then
+    v_new_sub_status := 'approved';
+    v_new_collab_status := 'approved';
+  elsif p_action = 'request_revision' then
+    v_new_sub_status := 'revision_requested';
+    v_new_collab_status := 'revision_requested';
+  else
+    raise exception 'Invalid review action: %', p_action using errcode = '22023';
+  end if;
+
+  update public.deliverable_submissions
+  set status = v_new_sub_status,
+      feedback = p_feedback,
+      reviewed_at = now(),
+      reviewed_by = v_actor,
+      updated_at = now()
+  where id = p_submission_id
+  returning * into v_submission;
+
+  update public.collaborations
+  set status = v_new_collab_status,
+      updated_at = now()
+  where id = v_collab.id;
+
+  insert into public.collaboration_status_history (
+    collaboration_id,
+    from_status,
+    to_status,
+    changed_by,
+    reason
+  )
+  values (
+    v_collab.id,
+    v_collab.status,
+    v_new_collab_status,
+    v_actor,
+    coalesce(p_feedback, format('Deliverable marked as %s', v_new_sub_status))
+  );
+
+  insert into public.user_activity_feed (
+    user_id,
+    collaboration_id,
+    title,
+    subtitle,
+    activity_type,
+    route
+  )
+  values (
+    v_collab.creator_id,
+    v_collab.id,
+    case when p_action = 'approve' then 'Deliverable Approved ✨' else 'Revision Requested ✍️' end,
+    case when p_action = 'approve' then 'Your submitted deliverable was approved!' else format('Feedback: %s', coalesce(p_feedback, 'Please check revisions.')) end,
+    case when p_action = 'approve' then 'deliverable_approved' else 'revision_requested' end,
+    format('/collaborations/%s', v_collab.id)
+  );
+
+  return v_submission;
+end;
+$$;
+
+-- 7. Trigger to prevent collaboration_id reassignment on direct UPDATE attempts
+create or replace function private.guard_deliverable_submission_collab_id()
 returns trigger
 language plpgsql
 set search_path = ''
 as $$
-declare
-  v_collab public.collaborations;
-  v_is_creator boolean;
-  v_is_org_editor boolean;
-  v_is_admin boolean;
 begin
-  -- Prevent collaboration_id reassignment
-  if new.collaboration_id <> old.collaboration_id then
+  if new.collaboration_id is distinct from old.collaboration_id then
     raise exception 'Cannot modify collaboration_id' using errcode = '22023';
   end if;
-
-  -- Prevent modification of creator-submitted fields by anyone after insert
-  if new.deliverable_title <> old.deliverable_title
-     or new.content_link <> old.content_link
-     or new.creator_notes <> old.creator_notes then
-    raise exception 'Cannot modify creator-submitted fields' using errcode = '22023';
-  end if;
-
-  -- Prevent version tampering (only allowed on insert by RPC; updates must not change version)
-  if new.version <> old.version then
-    raise exception 'Cannot modify version' using errcode = '22023';
-  end if;
-
-  if new.status <> old.status then
-    -- Fetch collaboration to determine actor role
-    select * into v_collab from public.collaborations where id = new.collaboration_id;
-    
-    v_is_creator := (v_collab.creator_id = (select auth.uid()));
-    v_is_org_editor := private.has_org_role(v_collab.organization_id, array['owner', 'manager', 'editor']);
-    v_is_admin := private.is_admin();
-
-    -- Creator: only allowed to resubmit (revision_requested/approved -> submitted) 
-    -- via submit_deliverable_content (which inserts new row, so this is defensive)
-    -- Actually, creator cannot change status via UPDATE - they call RPC which inserts
-    -- So if creator somehow does UPDATE, only allow no-op or defensive deny
-    if v_is_creator then
-      raise exception 'Creators must use submit_deliverable_content RPC for status changes' using errcode = '42501';
-    -- Org owner/manager/editor: review actions (approve/request_revision)
-    elsif v_is_org_editor then
-      if old.status = 'submitted' and new.status in ('approved', 'revision_requested') then
-        -- Allow review fields to be set by RPC
-        if new.reviewed_by <> old.reviewed_by and new.reviewed_by <> (select auth.uid()) then
-          raise exception 'Invalid reviewed_by' using errcode = '22023';
-        end if;
-        if new.reviewed_at <> old.reviewed_at and new.reviewed_at is not null then
-          -- Allow setting reviewed_at
-          null;
-        end if;
-      else
-        raise exception 'Invalid reviewer transition from % to %', old.status, new.status using errcode = '22023';
-      end if;
-    -- Admin: allow any valid enum transition
-    elsif v_is_admin then
-      if new.status not in ('pending', 'submitted', 'revision_requested', 'approved') then
-        raise exception 'Invalid status value: %', new.status using errcode = '22023';
-      end if;
-    else
-      raise exception 'Unauthorized status transition' using errcode = '42501';
-    end if;
-  end if;
-
   return new;
 end;
 $$;
 
-drop trigger if exists deliverable_submissions_transition
+drop trigger if exists deliverable_submissions_guard_collab_id
   on public.deliverable_submissions;
-create trigger deliverable_submissions_transition
+create trigger deliverable_submissions_guard_collab_id
   before update on public.deliverable_submissions
-  for each row execute function private.enforce_deliverable_submission_transition();
+  for each row execute function private.guard_deliverable_submission_collab_id();
 
 -- Ensure updated_at trigger remains
 drop trigger if exists deliverable_subs_updated
