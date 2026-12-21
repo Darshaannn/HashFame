@@ -33,10 +33,9 @@ class WorkspaceController extends AsyncNotifier<WorkspaceState> {
 
     final storage = ref.read(workspaceStorageProvider);
     final savedId = await storage.read(key: _storageKey(env, accountId));
-    final isValidSaved = savedId != null &&
-        memberships.any((m) => m.organizationId == savedId);
-    final activeId =
-        isValidSaved ? savedId : memberships.first.organizationId;
+    final isValidSaved =
+        savedId != null && memberships.any((m) => m.organizationId == savedId);
+    final activeId = isValidSaved ? savedId : memberships.first.organizationId;
 
     return WorkspaceState(
       memberships: memberships,
@@ -88,8 +87,8 @@ class WorkspaceController extends AsyncNotifier<WorkspaceState> {
 
 final workspaceControllerProvider =
     AsyncNotifierProvider<WorkspaceController, WorkspaceState>(
-  WorkspaceController.new,
-);
+      WorkspaceController.new,
+    );
 
 final sharedActiveOrganizationIdProvider = Provider<String?>((ref) {
   return ref.watch(workspaceControllerProvider).value?.activeWorkspaceId;

@@ -59,9 +59,7 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [
-          workspaceRepositoryProvider.overrideWithValue(fake),
-        ],
+        overrides: [workspaceRepositoryProvider.overrideWithValue(fake)],
         child: MaterialApp(
           home: Scaffold(
             body: CreateWorkspaceForm(
@@ -73,10 +71,7 @@ void main() {
       ),
     );
 
-    await tester.enterText(
-      find.byType(TextFormField).first,
-      'Acme Brand',
-    );
+    await tester.enterText(find.byType(TextFormField).first, 'Acme Brand');
     await tester.tap(find.text('Create Workspace'));
     await tester.pumpAndSettle();
 

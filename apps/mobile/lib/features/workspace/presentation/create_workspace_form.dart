@@ -50,13 +50,14 @@ class _CreateWorkspaceFormState extends ConsumerState<CreateWorkspaceForm> {
       _errorMessage = null;
     });
     try {
-      final orgId =
-          await ref.read(workspaceControllerProvider.notifier).createWorkspace(
-                type: widget.organizationType,
-                name: _nameController.text,
-                websiteDomain: _domainController.text,
-                idempotencyKey: _idempotencyKey,
-              );
+      final orgId = await ref
+          .read(workspaceControllerProvider.notifier)
+          .createWorkspace(
+            type: widget.organizationType,
+            name: _nameController.text,
+            websiteDomain: _domainController.text,
+            idempotencyKey: _idempotencyKey,
+          );
       if (mounted) {
         widget.onCreated?.call(orgId);
       }
@@ -92,16 +93,15 @@ class _CreateWorkspaceFormState extends ConsumerState<CreateWorkspaceForm> {
                 Text(
                   'Create $label Workspace',
                   style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.ink,
-                      ),
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.ink,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
                   'Set up your $label organization to manage campaigns, shortlists, and collaborations.',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: AppColors.inkSecondary,
-                      ),
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(color: AppColors.inkSecondary),
                 ),
                 const SizedBox(height: AppSpacing.lg),
                 TextFormField(
@@ -134,9 +134,8 @@ class _CreateWorkspaceFormState extends ConsumerState<CreateWorkspaceForm> {
                   const SizedBox(height: AppSpacing.md),
                   Text(
                     _errorMessage!,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: AppColors.error,
-                        ),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: AppColors.error),
                   ),
                 ],
                 const SizedBox(height: AppSpacing.lg),

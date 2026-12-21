@@ -26,10 +26,7 @@ class WorkspaceMembership {
 }
 
 class WorkspaceState {
-  const WorkspaceState({
-    this.memberships = const [],
-    this.activeWorkspaceId,
-  });
+  const WorkspaceState({this.memberships = const [], this.activeWorkspaceId});
 
   final List<WorkspaceMembership> memberships;
   final String? activeWorkspaceId;
@@ -49,8 +46,9 @@ class WorkspaceState {
   }) {
     return WorkspaceState(
       memberships: memberships ?? this.memberships,
-      activeWorkspaceId:
-          clearActive ? null : (activeWorkspaceId ?? this.activeWorkspaceId),
+      activeWorkspaceId: clearActive
+          ? null
+          : (activeWorkspaceId ?? this.activeWorkspaceId),
     );
   }
 }

@@ -6,10 +6,7 @@ import 'create_workspace_form.dart';
 import 'workspace_controller.dart';
 
 class WorkspaceSwitcherSheet extends ConsumerWidget {
-  const WorkspaceSwitcherSheet({
-    super.key,
-    this.defaultType = 'brand',
-  });
+  const WorkspaceSwitcherSheet({super.key, this.defaultType = 'brand'});
 
   final String defaultType;
 
@@ -43,9 +40,8 @@ class WorkspaceSwitcherSheet extends ConsumerWidget {
               children: [
                 Text(
                   'Workspaces',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                  style: Theme.of(context).textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 for (final m in state.memberships)

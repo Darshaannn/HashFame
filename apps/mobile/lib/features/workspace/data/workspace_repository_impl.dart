@@ -37,8 +37,9 @@ class SupabaseWorkspaceRepository implements WorkspaceRepository {
       params: {
         'p_type': type,
         'p_name': name.trim(),
-        'p_website_domain':
-            websiteDomain?.trim().isEmpty == true ? null : websiteDomain?.trim(),
+        'p_website_domain': websiteDomain?.trim().isEmpty == true
+            ? null
+            : websiteDomain?.trim(),
         'p_idempotency_key': idempotencyKey,
       },
     );

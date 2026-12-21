@@ -54,7 +54,8 @@ class BrandCampaignsScreen extends ConsumerWidget {
             onPressed: () {
               showModalBottomSheet<void>(
                 context: context,
-                builder: (_) => const WorkspaceSwitcherSheet(defaultType: 'brand'),
+                builder: (_) =>
+                    const WorkspaceSwitcherSheet(defaultType: 'brand'),
               );
             },
           ),
