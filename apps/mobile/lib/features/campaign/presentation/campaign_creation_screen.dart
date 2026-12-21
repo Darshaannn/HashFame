@@ -479,8 +479,17 @@ class _CampaignCreationScreenState
                 AppButton(
                   label: index == null ? 'Add Deliverable' : 'Save Deliverable',
                   onPressed: () {
-                    final qty = (int.tryParse(qtyController.text.trim()) ?? 1)
-                        .clamp(1, 50);
+                    final qty = int.tryParse(qtyController.text.trim());
+                    if (qty == null || qty < 1 || qty > 50) {
+                      ScaffoldMessenger.of(ctx).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Deliverable quantity must be between 1 and 50.',
+                          ),
+                        ),
+                      );
+                      return;
+                    }
                     final specs = specsController.text.trim();
                     final type = _mapToDeliverableType(platform, format);
                     final encodedDesc = type == CampaignDeliverableType.other
@@ -505,13 +514,13 @@ class _CampaignCreationScreenState
                       description: encodedDesc,
                     );
                     setState(() {
-                      _hasUnsavedChanges = true;
                       if (index == null) {
                         _deliverables.add(item);
                       } else {
                         _deliverables[index] = item;
                       }
                     });
+                    _markDirty();
                     Navigator.of(ctx).pop();
                   },
                 ),
@@ -633,21 +642,21 @@ class _CampaignCreationScreenState
         const SizedBox(height: AppSpacing.md),
         TextField(
           controller: _objectiveController,
-          onChanged: (_) => _hasUnsavedChanges = true,
+          onChanged: (_) => _markDirty(),
           decoration: const InputDecoration(labelText: 'Campaign Objective'),
         ),
         const SizedBox(height: AppSpacing.md),
         TextField(
           controller: _descriptionController,
           maxLines: 3,
-          onChanged: (_) => _hasUnsavedChanges = true,
+          onChanged: (_) => _markDirty(),
           decoration: const InputDecoration(labelText: 'Description *'),
         ),
         const SizedBox(height: AppSpacing.md),
         TextField(
           controller: _slotsController,
           keyboardType: TextInputType.number,
-          onChanged: (_) => _hasUnsavedChanges = true,
+          onChanged: (_) => _markDirty(),
           decoration: const InputDecoration(labelText: 'Creator Slots'),
         ),
         const SizedBox(height: AppSpacing.md),
@@ -656,7 +665,7 @@ class _CampaignCreationScreenState
             Expanded(
               child: TextField(
                 controller: _cityController,
-                onChanged: (_) => _hasUnsavedChanges = true,
+                onChanged: (_) => _markDirty(),
                 decoration: const InputDecoration(labelText: 'Target City'),
               ),
             ),
@@ -664,7 +673,7 @@ class _CampaignCreationScreenState
             Expanded(
               child: TextField(
                 controller: _stateController,
-                onChanged: (_) => _hasUnsavedChanges = true,
+                onChanged: (_) => _markDirty(),
                 decoration: const InputDecoration(labelText: 'Target State'),
               ),
             ),
@@ -674,7 +683,7 @@ class _CampaignCreationScreenState
         TextField(
           controller: _minFollowersController,
           keyboardType: TextInputType.number,
-          onChanged: (_) => _hasUnsavedChanges = true,
+          onChanged: (_) => _markDirty(),
           decoration: const InputDecoration(labelText: 'Min Followers'),
         ),
       ],
@@ -751,7 +760,7 @@ class _CampaignCreationScreenState
                 child: TextField(
                   controller: _budgetMinController,
                   keyboardType: TextInputType.number,
-                  onChanged: (_) => _hasUnsavedChanges = true,
+                  onChanged: (_) => _markDirty(),
                   decoration: const InputDecoration(labelText: 'Budget Min'),
                 ),
               ),
@@ -760,7 +769,7 @@ class _CampaignCreationScreenState
                 child: TextField(
                   controller: _budgetMaxController,
                   keyboardType: TextInputType.number,
-                  onChanged: (_) => _hasUnsavedChanges = true,
+                  onChanged: (_) => _markDirty(),
                   decoration: const InputDecoration(labelText: 'Budget Max'),
                 ),
               ),
@@ -770,7 +779,7 @@ class _CampaignCreationScreenState
           const SizedBox(height: AppSpacing.md),
           TextField(
             controller: _barterDescController,
-            onChanged: (_) => _hasUnsavedChanges = true,
+            onChanged: (_) => _markDirty(),
             decoration: const InputDecoration(labelText: 'Barter Description'),
           ),
         ],

@@ -256,7 +256,7 @@ void main() {
 
       await tester.tap(find.text('Add Deliverable'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Add Deliverable'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Add Deliverable'));
       await tester.pumpAndSettle();
 
       expect(find.text('Deliverables (1)'), findsOneWidget);
@@ -269,6 +269,86 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Campaign draft saved.'), findsOneWidget);
     });
+
+    testWidgets(
+      'CampaignCreationScreen preserves 100 slots, multiple deliverables, custom format on reopen, and submits',
+      (tester) async {
+        final draft = await campaignRepo.createDraft(
+          organizationId: '11111111-1111-4111-8111-111111111111',
+          title: 'Reopened Draft',
+          description: 'Detailed campaign description for reopening.',
+          creatorSlots: 100,
+          budgetMin: 15000,
+          deliverables: const [
+            CampaignDeliverable(
+              id: 'd1',
+              campaignId: 'c1',
+              deliverableType: CampaignDeliverableType.instagramReel,
+              platform: 'Instagram',
+              quantity: 2,
+            ),
+            CampaignDeliverable(
+              id: 'd2',
+              campaignId: 'c1',
+              deliverableType: CampaignDeliverableType.other,
+              platform: 'LinkedIn',
+              quantity: 1,
+              description: '[Carousels] B2B launch deck',
+            ),
+          ],
+        );
+
+        await tester.pumpWidget(
+          buildTestWidget(CampaignCreationScreen(draftCampaignId: draft.id)),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('100'), findsOneWidget);
+
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+        expect(find.text('Deliverables (2)'), findsOneWidget);
+        expect(find.textContaining('LinkedIn Carousels'), findsOneWidget);
+
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Submit for Review'));
+        await tester.pumpAndSettle();
+
+        final updated = await campaignRepo.getCampaign(draft.id);
+        expect(updated.status, CampaignStatus.pendingReview);
+      },
+    );
+
+    testWidgets(
+      'CampaignCreationScreen failed save shows error without false success and description edit marks dirty',
+      (tester) async {
+        await tester.pumpWidget(
+          buildTestWidget(const CampaignCreationScreen()),
+        );
+        await tester.pumpAndSettle();
+
+        // Edit only description
+        await tester.enterText(
+          find.byType(TextField).at(2),
+          'Only description edited here.',
+        );
+        await tester.pump();
+        final guard = tester.widget<GGFormExitGuard>(
+          find.byType(GGFormExitGuard),
+        );
+        expect(guard.hasUnsavedChanges, isTrue);
+
+        // Save without title fails validation without showing success
+        await tester.tap(find.text('Save Draft'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Campaign title and description are required.'),
+          findsOneWidget,
+        );
+        expect(find.text('Campaign draft saved.'), findsNothing);
+      },
+    );
 
     testWidgets('BrandCampaignsScreen renders campaign listings and tabs', (
       tester,
