@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/providers.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/telemetry/analytics_service.dart';
-import '../../auth/presentation/session_controller.dart';
 import '../../workspace/presentation/workspace_controller.dart';
 import '../domain/campaign.dart';
 import '../domain/campaign_application.dart';

@@ -16,7 +16,9 @@ class BrandCampaignsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final accountId = ref.watch(sessionProvider).snapshot?.account.id;
+    final account = ref.watch(sessionProvider).snapshot?.account;
+    final accountId = account?.id;
+    final orgType = account?.role.name == 'agency_manager' ? 'agency' : 'brand';
     if (accountId == null) {
       return const Scaffold(
         body: Center(child: Text('Account context required')),
@@ -35,7 +37,7 @@ class BrandCampaignsScreen extends ConsumerWidget {
           fallbackPath: '/home/brand_marketer',
         ),
         body: CreateWorkspaceForm(
-          organizationType: 'brand',
+          organizationType: orgType,
           onCreated: (_) => ref.invalidate(activeOrganizationIdProvider),
         ),
       );

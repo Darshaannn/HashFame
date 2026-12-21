@@ -109,18 +109,7 @@ class SupabaseShortlistDataSource {
     String? description,
     String? organizationId,
   }) async {
-    // If organizationId not provided, look up primary organization membership
-    var orgId = organizationId;
-    if (orgId == null) {
-      final membership = await client
-          .from('organization_memberships')
-          .select('organization_id')
-          .eq('user_id', _userId!)
-          .eq('membership_status', 'active')
-          .limit(1)
-          .maybeSingle();
-      orgId = membership?['organization_id'] as String?;
-    }
+    final orgId = organizationId;
     if (orgId == null) {
       throw const FormatException(
         'Organization required to create a shortlist',
