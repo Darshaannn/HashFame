@@ -7,13 +7,56 @@ import '../features/account/domain/account.dart';
 import '../features/auth/presentation/session_controller.dart';
 
 /// Persistent 5-tab bottom navigation shell for authenticated screens.
-class AuthenticatedNavShell extends ConsumerWidget {
+class AuthenticatedNavShell extends ConsumerStatefulWidget {
   const AuthenticatedNavShell({super.key, required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AuthenticatedNavShell> createState() =>
+      _AuthenticatedNavShellState();
+}
+
+class _AuthenticatedNavShellState extends ConsumerState<AuthenticatedNavShell> {
+  final Set<int> _visitedBranches = {0};
+
+  String _defaultLocation(ProfessionalRole? role, int index) {
+    if (role == ProfessionalRole.creator) {
+      return switch (index) {
+        0 => '/home/creator',
+        1 => '/opportunities',
+        2 => '/applications',
+        3 => '/outreach',
+        _ => '/profile',
+      };
+    }
+    final home = switch (role) {
+      ProfessionalRole.agency => '/home/agency',
+      ProfessionalRole.talentManager => '/home/talent_manager',
+      ProfessionalRole.admin => '/home/admin',
+      _ => '/home/brand_marketer',
+    };
+    return switch (index) {
+      0 => home,
+      1 => '/discover',
+      2 => '/campaigns',
+      3 => '/outreach',
+      _ => '/profile',
+    };
+  }
+
+  void _onTap(ProfessionalRole? role, int index) {
+    final isReselect = index == widget.navigationShell.currentIndex;
+    final isFirstVisit = _visitedBranches.add(index);
+    if (isFirstVisit || isReselect) {
+      context.go(_defaultLocation(role, index));
+    } else {
+      widget.navigationShell.goBranch(index);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final role = ref.watch(sessionProvider).snapshot?.account.primaryRoleLabel;
     final isCreator = role == ProfessionalRole.creator;
 
@@ -155,15 +198,10 @@ class AuthenticatedNavShell extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: AppColors.white,
-      body: SafeArea(child: navigationShell),
+      body: SafeArea(child: widget.navigationShell),
       bottomNavigationBar: NavigationBar(
-        selectedIndex: navigationShell.currentIndex,
-        onDestinationSelected: (index) {
-          navigationShell.goBranch(
-            index,
-            initialLocation: index == navigationShell.currentIndex,
-          );
-        },
+        selectedIndex: widget.navigationShell.currentIndex,
+        onDestinationSelected: (index) => _onTap(role, index),
         backgroundColor: AppColors.white,
         surfaceTintColor: Colors.transparent,
         indicatorColor: Colors.transparent,

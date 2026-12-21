@@ -32,23 +32,75 @@ SessionState _sessionFor(ProfessionalRole role) {
   );
 }
 
-GoRouter _buildTestRouter() {
+GoRouter _buildRoleRouter(String initialLocation) {
   return GoRouter(
-    initialLocation: '/tab0',
+    initialLocation: initialLocation,
     routes: [
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
             AuthenticatedNavShell(navigationShell: navigationShell),
         branches: [
-          for (var i = 0; i < 5; i++)
-            StatefulShellBranch(
-              routes: [
-                GoRoute(
-                  path: '/tab$i',
-                  builder: (_, _) => Center(child: Text('Tab $i')),
-                ),
-              ],
-            ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/home/creator',
+                builder: (_, _) =>
+                    const Center(child: Text('dest:/home/creator')),
+              ),
+              GoRoute(
+                path: '/home/brand_marketer',
+                builder: (_, _) =>
+                    const Center(child: Text('dest:/home/brand_marketer')),
+              ),
+              GoRoute(
+                path: '/home/agency',
+                builder: (_, _) =>
+                    const Center(child: Text('dest:/home/agency')),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/discover',
+                builder: (_, _) => const Center(child: Text('dest:/discover')),
+              ),
+              GoRoute(
+                path: '/opportunities',
+                builder: (_, _) =>
+                    const Center(child: Text('dest:/opportunities')),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/campaigns',
+                builder: (_, _) => const Center(child: Text('dest:/campaigns')),
+              ),
+              GoRoute(
+                path: '/applications',
+                builder: (_, _) =>
+                    const Center(child: Text('dest:/applications')),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/outreach',
+                builder: (_, _) => const Center(child: Text('dest:/outreach')),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/profile',
+                builder: (_, _) => const Center(child: Text('dest:/profile')),
+              ),
+            ],
+          ),
         ],
       ),
     ],
@@ -56,35 +108,48 @@ GoRouter _buildTestRouter() {
 }
 
 void main() {
-  testWidgets('Creator sees 5 creator tabs and switches branches', (
+  testWidgets(
+    'Creator navigates to all 5 creator defaults with 1 NavigationBar',
+    (tester) async {
+      final router = _buildRoleRouter('/home/creator');
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sessionProvider.overrideWith(
+              () =>
+                  _FakeSessionController(_sessionFor(ProfessionalRole.creator)),
+            ),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.text('dest:/home/creator'), findsOneWidget);
+
+      await tester.tap(find.text('Discover Work'));
+      await tester.pumpAndSettle();
+      expect(find.text('dest:/opportunities'), findsOneWidget);
+
+      await tester.tap(find.text('My Work'));
+      await tester.pumpAndSettle();
+      expect(find.text('dest:/applications'), findsOneWidget);
+
+      await tester.tap(find.text('Inbox'));
+      await tester.pumpAndSettle();
+      expect(find.text('dest:/outreach'), findsOneWidget);
+
+      await tester.tap(find.text('Profile'));
+      await tester.pumpAndSettle();
+      expect(find.text('dest:/profile'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Brand navigates to all 5 brand defaults with 1 NavigationBar', (
     tester,
   ) async {
-    final router = _buildTestRouter();
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          sessionProvider.overrideWith(
-            () => _FakeSessionController(_sessionFor(ProfessionalRole.creator)),
-          ),
-        ],
-        child: MaterialApp.router(routerConfig: router),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('Home'), findsOneWidget);
-    expect(find.text('Discover Work'), findsOneWidget);
-    expect(find.text('My Work'), findsOneWidget);
-    expect(find.text('Inbox'), findsOneWidget);
-    expect(find.text('Profile'), findsOneWidget);
-
-    await tester.tap(find.text('My Work'));
-    await tester.pumpAndSettle();
-    expect(find.text('Tab 2'), findsOneWidget);
-  });
-
-  testWidgets('Brand sees 5 brand tabs and switches branches', (tester) async {
-    final router = _buildTestRouter();
+    final router = _buildRoleRouter('/home/brand_marketer');
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -99,14 +164,23 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Home'), findsOneWidget);
-    expect(find.text('Discover'), findsOneWidget);
-    expect(find.text('Campaigns'), findsOneWidget);
-    expect(find.text('Inbox'), findsOneWidget);
-    expect(find.text('Workspace'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.text('dest:/home/brand_marketer'), findsOneWidget);
+
+    await tester.tap(find.text('Discover'));
+    await tester.pumpAndSettle();
+    expect(find.text('dest:/discover'), findsOneWidget);
 
     await tester.tap(find.text('Campaigns'));
     await tester.pumpAndSettle();
-    expect(find.text('Tab 2'), findsOneWidget);
+    expect(find.text('dest:/campaigns'), findsOneWidget);
+
+    await tester.tap(find.text('Inbox'));
+    await tester.pumpAndSettle();
+    expect(find.text('dest:/outreach'), findsOneWidget);
+
+    await tester.tap(find.text('Workspace'));
+    await tester.pumpAndSettle();
+    expect(find.text('dest:/profile'), findsOneWidget);
   });
 }
