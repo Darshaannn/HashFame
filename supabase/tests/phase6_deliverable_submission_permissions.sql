@@ -311,6 +311,7 @@ begin
   end if;
 
   -- D) Direct DELETE by creator is denied (SQLSTATE 42501 - no privilege)
+  perform set_config('request.jwt.claims', json_build_object('sub', v_creator_id::text, 'role', 'authenticated')::text, true);
   begin
     delete from public.deliverable_submissions where id = v_submission_id;
     raise exception 'Expected SQLSTATE 42501 for direct DELETE by creator';
@@ -678,6 +679,9 @@ begin
   -- T) Reviewer CANNOT modify creator-submitted content via direct UPDATE (SQLSTATE 42501)
   perform set_config('request.jwt.claims', json_build_object('sub', v_org_owner::text, 'role', 'authenticated')::text, true);
   select content_link into v_original_content_link from public.deliverable_submissions where id = v_submission_id;
+  if not found then
+    raise exception 'Expected observer to read submission before direct UPDATE test';
+  end if;
   begin
     update public.deliverable_submissions
     set content_link = 'https://hacked.example.com'
@@ -687,10 +691,14 @@ begin
     null;
   end;
   -- Verify content unchanged via authorized observer
-  select content_link into v_original_content_link from public.deliverable_submissions where id = v_submission_id;
-  if v_original_content_link = 'https://hacked.example.com' then
-    raise exception 'Reviewer direct UPDATE should not persist content change';
-  end if;
+  declare
+    v_resulting_content_link text;
+  begin
+    select content_link into v_resulting_content_link from public.deliverable_submissions where id = v_submission_id;
+    if not found or v_resulting_content_link is distinct from v_original_content_link then
+      raise exception 'Reviewer direct UPDATE should not persist content change (expected %, got %)', v_original_content_link, v_resulting_content_link;
+    end if;
+  end;
 
   -- U) Collaboration_id cannot be reassigned - trigger raises 22023 under privileged context
   execute 'reset role';
