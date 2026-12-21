@@ -6,6 +6,8 @@ import '../../../core/design_system/components.dart';
 import '../../../core/design_system/tokens.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../auth/presentation/session_controller.dart';
+import '../../workspace/presentation/create_workspace_form.dart';
+import '../../workspace/presentation/workspace_switcher.dart';
 import '../domain/campaign.dart';
 import 'campaign_controller.dart';
 
@@ -32,12 +34,9 @@ class BrandCampaignsScreen extends ConsumerWidget {
           title: 'Brand Campaigns',
           fallbackPath: '/home/brand_marketer',
         ),
-        body: Center(
-          child: AppEmptyState(
-            title: 'No active organization',
-            message:
-                'Complete organization setup to create and manage campaigns.',
-          ),
+        body: CreateWorkspaceForm(
+          organizationType: 'brand',
+          onCreated: (_) => ref.invalidate(activeOrganizationIdProvider),
         ),
       );
     }
@@ -49,6 +48,16 @@ class BrandCampaignsScreen extends ConsumerWidget {
         title: 'Brand Campaigns',
         fallbackPath: '/home/brand_marketer',
         actions: [
+          IconButton(
+            icon: const Icon(Icons.swap_horiz),
+            tooltip: 'Switch Workspace',
+            onPressed: () {
+              showModalBottomSheet<void>(
+                context: context,
+                builder: (_) => const WorkspaceSwitcherSheet(defaultType: 'brand'),
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.add),
             tooltip: 'New Campaign',
