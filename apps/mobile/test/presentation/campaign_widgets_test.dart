@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'package:ggs_mobile/features/workspace/domain/workspace.dart';
+import 'package:ggs_mobile/features/workspace/domain/workspace_repository.dart';
+import 'package:ggs_mobile/features/workspace/presentation/workspace_controller.dart';
 import 'package:ggs_mobile/app/providers.dart';
 import 'package:ggs_mobile/features/campaign/domain/campaign.dart';
 import 'package:ggs_mobile/features/campaign/presentation/brand_campaigns_screen.dart';
@@ -12,7 +17,34 @@ import 'package:ggs_mobile/features/campaign/presentation/creator_opportunities_
 
 import '../support/fakes.dart';
 
+class _TestWorkspaceRepository implements WorkspaceRepository {
+  @override
+  Future<List<WorkspaceMembership>> fetchActiveMemberships(
+    String accountId,
+  ) async {
+    return const [
+      WorkspaceMembership(
+        organizationId: '11111111-1111-4111-8111-111111111111',
+        name: 'Test Brand Workspace',
+        type: 'brand',
+        role: 'owner',
+      ),
+    ];
+  }
+
+  @override
+  Future<String> createOrganization({
+    required String type,
+    required String name,
+    String? websiteDomain,
+    required String idempotencyKey,
+  }) async {
+    return '11111111-1111-4111-8111-111111111111';
+  }
+}
+
 void main() {
+  FlutterSecureStorage.setMockInitialValues({});
   late FakeCampaignRepository campaignRepo;
   late FakeReferenceDataRepository refDataRepo;
 
@@ -32,6 +64,9 @@ void main() {
         referenceDataRepositoryProvider.overrideWithValue(refDataRepo),
         creatorRepositoryProvider.overrideWithValue(FakeCreatorRepository()),
         brandRepositoryProvider.overrideWithValue(FakeBrandRepository()),
+        workspaceRepositoryProvider.overrideWithValue(
+          _TestWorkspaceRepository(),
+        ),
       ],
       child: MaterialApp(home: child),
     );

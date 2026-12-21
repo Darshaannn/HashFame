@@ -20,6 +20,7 @@ class _MyOutreachScreenState extends ConsumerState<MyOutreachScreen>
   late TabController _tabController;
   List<CreatorContactRequest> _requests = [];
   bool _loading = true;
+  int _requestSeq = 0;
 
   @override
   void initState() {
@@ -35,13 +36,15 @@ class _MyOutreachScreenState extends ConsumerState<MyOutreachScreen>
   }
 
   Future<void> _loadRequests() async {
+    final seq = ++_requestSeq;
     setState(() => _loading = true);
     try {
       final session = ref.read(sessionProvider);
       final repo = ref.read(contactOutreachRepositoryProvider);
+      final orgId = ref.read(sharedActiveOrganizationIdProvider);
       final userId = session.snapshot?.account.id;
       if (userId == null) {
-        if (mounted) {
+        if (mounted && seq == _requestSeq) {
           setState(() {
             _requests = [];
             _loading = false;
@@ -49,8 +52,11 @@ class _MyOutreachScreenState extends ConsumerState<MyOutreachScreen>
         }
         return;
       }
-      final requests = await repo.listSentOutreach(userId: userId);
-      if (mounted) {
+      final requests = await repo.listSentOutreach(
+        userId: userId,
+        organizationId: orgId,
+      );
+      if (mounted && seq == _requestSeq) {
         setState(() {
           _requests = requests;
           _loading = false;

@@ -8,6 +8,7 @@ import '../../../core/errors/app_failure.dart';
 import '../../account/domain/account.dart';
 import '../../auth/presentation/session_controller.dart';
 import '../../workspace/presentation/create_workspace_form.dart';
+import '../../workspace/presentation/workspace_controller.dart';
 import '../../workspace/presentation/workspace_switcher.dart';
 import '../domain/campaign.dart';
 import 'campaign_controller.dart';
@@ -32,6 +33,20 @@ class BrandCampaignsScreen extends ConsumerWidget {
     final orgId = orgIdAsync.value;
     if (orgIdAsync.isLoading) {
       return const Scaffold(body: Center(child: AppLoader()));
+    }
+    if (orgIdAsync.hasError) {
+      return Scaffold(
+        appBar: const GGPageAppBar(
+          title: 'Brand Campaigns',
+          fallbackPath: '/home/brand_marketer',
+        ),
+        body: Center(
+          child: AppErrorState(
+            message: mapFailure(orgIdAsync.error!).message,
+            onRetry: () => ref.invalidate(workspaceControllerProvider),
+          ),
+        ),
+      );
     }
     if (orgId == null) {
       return Scaffold(

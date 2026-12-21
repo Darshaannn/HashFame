@@ -18,6 +18,7 @@ class SupabaseWorkspaceRepository implements WorkspaceRepository {
         )
         .eq('user_id', accountId)
         .eq('membership_status', 'active')
+        .eq('organizations.status', 'active')
         .order('created_at', ascending: true);
     return (rows as List)
         .cast<Map<String, dynamic>>()
