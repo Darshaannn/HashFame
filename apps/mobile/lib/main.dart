@@ -26,6 +26,8 @@ import 'features/account/data/account_repository_impl.dart';
 import 'features/agency/data/agency_repository_impl.dart';
 import 'features/auth/data/supabase_auth_repository.dart';
 import 'features/brand/data/brand_repository_impl.dart';
+import 'features/workspace/data/workspace_repository_impl.dart';
+import 'features/workspace/presentation/workspace_controller.dart';
 import 'features/campaign/data/campaign_repository_impl.dart';
 import 'features/creator/data/creator_repository_impl.dart';
 import 'features/discovery/data/discovery_repository_impl.dart';
@@ -133,6 +135,9 @@ Future<void> main() async {
             CampaignRepositoryImpl(
               SupabaseCampaignDataSource(Supabase.instance.client),
             ),
+          ),
+          workspaceRepositoryProvider.overrideWithValue(
+            SupabaseWorkspaceRepository(Supabase.instance.client),
           ),
           collaborationRepositoryProvider.overrideWithValue(
             CollaborationRepositoryImpl(

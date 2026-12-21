@@ -84,4 +84,34 @@ void main() {
     expect(fake.lastIdempotencyKey, isNotNull);
     expect(createdId, 'org-new-1');
   });
+
+  test('WorkspaceState resolves activeWorkspace and ignores unknown IDs', () {
+    const m1 = WorkspaceMembership(
+      organizationId: 'org-1',
+      name: 'Org One',
+      type: 'brand',
+      role: 'owner',
+    );
+    const m2 = WorkspaceMembership(
+      organizationId: 'org-2',
+      name: 'Org Two',
+      type: 'agency',
+      role: 'editor',
+    );
+    const state = WorkspaceState(
+      memberships: [m1, m2],
+      activeWorkspaceId: 'org-2',
+    );
+    expect(state.activeWorkspace?.organizationId, 'org-2');
+
+    const invalidState = WorkspaceState(
+      memberships: [m1],
+      activeWorkspaceId: 'org-missing',
+    );
+    expect(invalidState.activeWorkspace, isNull);
+
+    const signedOutState = WorkspaceState();
+    expect(signedOutState.memberships, isEmpty);
+    expect(signedOutState.activeWorkspaceId, isNull);
+  });
 }
