@@ -489,7 +489,7 @@ class _CampaignCreationScreenState
     ];
 
     return GGFormExitGuard(
-      isDirty: _hasUnsavedChanges,
+      hasUnsavedChanges: _hasUnsavedChanges,
       child: Scaffold(
         appBar: GGPageAppBar(
           title: 'Create Campaign',

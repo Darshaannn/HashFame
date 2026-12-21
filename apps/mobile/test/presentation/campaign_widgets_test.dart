@@ -215,6 +215,16 @@ void main() {
         expect(find.text('Step 1 of 3: Campaign Details'), findsOneWidget);
         expect(find.text('Campaign Title *'), findsOneWidget);
         expect(find.text('Save Draft'), findsOneWidget);
+
+        // Navigate through all 3 stages
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+        expect(find.text('Step 2 of 3: Deliverables & Budget'), findsOneWidget);
+
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+        expect(find.text('Step 3 of 3: Review & Submit'), findsOneWidget);
+        expect(find.text('Submit for Review'), findsOneWidget);
       },
     );
 
