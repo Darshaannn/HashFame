@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/config/app_config.dart';
+import 'authenticated_nav_shell.dart';
 import 'navigation_history.dart';
 import '../core/design_system/gallery_screen.dart';
 import '../features/account/domain/account.dart';
@@ -160,250 +161,266 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, state) => const SessionStatusScreen(),
       ),
       GoRoute(
-        path: '/profile',
-        name: 'profile',
-        builder: (context, state) {
-          final primaryRole = ref
-              .read(sessionProvider)
-              .snapshot
-              ?.account
-              .primaryRoleLabel;
-          return switch (primaryRole) {
-            ProfessionalRole.creator => const CreatorProfileScreen(),
-            ProfessionalRole.brandMarketer => const BrandProfileScreen(),
-            ProfessionalRole.agency => const AgencyProfileScreen(),
-            ProfessionalRole.talentManager =>
-              const TalentManagerProfileScreen(),
-            _ => const ProfileScreen(),
-          };
-        },
-      ),
-      GoRoute(
-        path: '/profile/edit',
-        name: 'profile_edit',
-        builder: (_, state) => const EditCreatorProfileScreen(),
-      ),
-      GoRoute(
-        path: '/profile/edit/brand',
-        name: 'profile_edit_brand',
-        builder: (_, state) => const EditBrandProfileScreen(),
-      ),
-      GoRoute(
-        path: '/profile/edit/agency',
-        name: 'profile_edit_agency',
-        builder: (_, state) => const EditAgencyProfileScreen(),
-      ),
-      GoRoute(
-        path: '/profile/edit/socials',
-        name: 'profile_edit_socials',
-        builder: (_, state) => const EditSocialsScreen(),
-      ),
-      GoRoute(
-        path: '/profile/edit/rates',
-        name: 'profile_edit_rates',
-        redirect: (_, state) => '/profile',
-      ),
-      GoRoute(
-        path: '/profile/edit/portfolio',
-        name: 'profile_edit_portfolio',
-        builder: (_, state) => const EditPortfolioScreen(),
-      ),
-      GoRoute(
-        path: '/profile/edit/collabs',
-        name: 'profile_edit_collabs',
-        builder: (_, state) => const EditCollaborationsScreen(),
-      ),
-      GoRoute(
-        path: '/settings',
-        name: 'settings',
-        builder: (_, state) => const SettingsScreen(),
-      ),
-      GoRoute(
-        path: '/gallery',
-        name: 'gallery',
-        builder: (_, state) => const GalleryScreen(),
-      ),
-
-      // Discovery & Shortlists
-      GoRoute(
-        path: '/discover',
-        name: 'discover',
-        builder: (_, state) => const DiscoverScreen(),
-      ),
-      GoRoute(
-        path: '/discover/creator/:creatorId',
-        name: 'discover_creator_detail',
-        builder: (_, state) => CreatorPublicDetailScreen(
-          creatorId: state.pathParameters['creatorId']!,
-        ),
-      ),
-      GoRoute(
-        path: '/shortlists',
-        name: 'shortlists',
-        builder: (_, state) => const ShortlistsScreen(),
-      ),
-      GoRoute(
-        path: '/shortlists/:shortlistId',
-        name: 'shortlist_detail',
-        builder: (_, state) => ShortlistDetailScreen(
-          shortlistId: state.pathParameters['shortlistId']!,
-        ),
-      ),
-      GoRoute(
-        path: '/compare',
-        name: 'compare',
-        builder: (_, state) => const CreatorComparisonScreen(),
-      ),
-
-      // Creator Opportunities, Applications & Activity
-      GoRoute(
-        path: '/opportunities',
-        name: 'opportunities',
-        builder: (_, state) => const CreatorOpportunitiesScreen(),
-      ),
-      GoRoute(
-        path: '/opportunities/:campaignId',
-        name: 'opportunity_detail',
-        builder: (_, state) => CampaignDetailScreen(
-          campaignId: state.pathParameters['campaignId']!,
-        ),
-      ),
-      GoRoute(
-        path: '/applications',
-        name: 'my_applications',
-        builder: (_, state) => const CreatorApplicationsScreen(),
-      ),
-      GoRoute(
-        path: '/applications/:applicationId',
-        name: 'application_detail',
-        builder: (_, state) => CreatorApplicationDetailScreen(
-          applicationId: state.pathParameters['applicationId']!,
-        ),
-      ),
-      GoRoute(
-        path: '/collaborations/:collaborationId',
-        name: 'collaboration_workspace',
-        builder: (_, state) => CollaborationWorkspaceScreen(
-          collaborationId: state.pathParameters['collaborationId']!,
-        ),
-      ),
-      GoRoute(
-        path: '/activity',
-        name: 'creator_activity',
-        builder: (_, state) => const ActivityScreen(),
-      ),
-
-      // Phase 03: Contact & Outreach Routes
-      GoRoute(
-        path: '/outreach',
-        name: 'my_outreach',
-        builder: (_, state) => const MyOutreachScreen(),
-      ),
-      GoRoute(
-        path: '/outreach/chat/:conversationId',
-        name: 'outreach_chat',
-        builder: (_, state) => OutreachChatScreen(
-          conversationId: state.pathParameters['conversationId']!,
-        ),
-      ),
-      GoRoute(
-        path: '/creator/contact-requests',
-        name: 'creator_contact_requests',
-        builder: (_, state) => const CreatorContactRequestsScreen(),
-      ),
-      GoRoute(
-        path: '/creator/contact-preferences',
-        name: 'creator_contact_preferences',
-        builder: (_, state) => const ContactPreferencesScreen(),
-      ),
-
-      // Agency Talent
-      GoRoute(
-        path: '/talent',
-        name: 'agency_talent',
-        builder: (_, state) => const AgencyTalentScreen(),
-      ),
-
-      // Brand & Agency Campaigns
-      GoRoute(
-        path: '/campaigns',
-        name: 'brand_campaigns',
-        builder: (_, state) => const BrandCampaignsScreen(),
-      ),
-      GoRoute(
-        path: '/campaigns/new',
-        name: 'campaign_create',
-        builder: (_, state) => const CampaignCreationScreen(),
-      ),
-      GoRoute(
-        path: '/campaigns/:campaignId/edit',
-        name: 'campaign_edit',
-        builder: (_, state) => CampaignCreationScreen(
-          draftCampaignId: state.pathParameters['campaignId'],
-        ),
-      ),
-      GoRoute(
-        path: '/campaigns/:campaignId',
-        name: 'brand_campaign_detail',
-        builder: (_, state) => CampaignDetailScreen(
-          campaignId: state.pathParameters['campaignId']!,
-        ),
-      ),
-      GoRoute(
-        path: '/campaigns/:campaignId/applicants',
-        name: 'campaign_applicants',
-        builder: (_, state) => CampaignApplicantDashboardScreen(
-          campaignId: state.pathParameters['campaignId']!,
-        ),
-      ),
-
-      // Primary Role Homes
-      GoRoute(
-        path: homePath(ProfessionalRole.creator),
-        name: 'home_creator',
-        builder: (context, state) => const CreatorHomeScreen(),
-      ),
-      GoRoute(
-        path: homePath(ProfessionalRole.brandMarketer),
-        name: 'home_brand_marketer',
-        builder: (context, state) => const BrandHomeScreen(),
-      ),
-      GoRoute(
-        path: homePath(ProfessionalRole.agency),
-        name: 'home_agency',
-        builder: (context, state) => const AgencyHomeScreen(),
-      ),
-      GoRoute(
-        path: homePath(ProfessionalRole.talentManager),
-        name: 'home_talent_manager',
-        builder: (context, state) => GenericRoleShell(
-          currentIndex: 0,
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              label: 'Home',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.person_outline),
-              label: 'Profile',
-            ),
-          ],
-          onNavigationIndexChanged: (idx) {
-            if (idx == 1) context.go('/profile');
-          },
-          child: const TalentManagerHomeScreen(),
-        ),
-      ),
-      GoRoute(
-        path: homePath(ProfessionalRole.admin),
-        name: 'home_admin',
-        builder: (_, state) =>
-            const RoleHomeScreen(role: ProfessionalRole.admin),
-      ),
-      GoRoute(
         path: '/callback',
         name: 'auth_callback',
         builder: (_, state) => const SessionStatusScreen(),
+      ),
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) =>
+            AuthenticatedNavShell(navigationShell: navigationShell),
+        branches: [
+          // Branch 0: Home
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: homePath(ProfessionalRole.creator),
+                name: 'home_creator',
+                builder: (context, state) => const CreatorHomeScreen(),
+              ),
+              GoRoute(
+                path: homePath(ProfessionalRole.brandMarketer),
+                name: 'home_brand_marketer',
+                builder: (context, state) => const BrandHomeScreen(),
+              ),
+              GoRoute(
+                path: homePath(ProfessionalRole.agency),
+                name: 'home_agency',
+                builder: (context, state) => const AgencyHomeScreen(),
+              ),
+              GoRoute(
+                path: homePath(ProfessionalRole.talentManager),
+                name: 'home_talent_manager',
+                builder: (context, state) => GenericRoleShell(
+                  currentIndex: 0,
+                  destinations: const [
+                    NavigationDestination(
+                      icon: Icon(Icons.home_outlined),
+                      label: 'Home',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.person_outline),
+                      label: 'Profile',
+                    ),
+                  ],
+                  onNavigationIndexChanged: (idx) {
+                    if (idx == 1) context.go('/profile');
+                  },
+                  child: const TalentManagerHomeScreen(),
+                ),
+              ),
+              GoRoute(
+                path: homePath(ProfessionalRole.admin),
+                name: 'home_admin',
+                builder: (_, state) =>
+                    const RoleHomeScreen(role: ProfessionalRole.admin),
+              ),
+            ],
+          ),
+          // Branch 1: Discover / Discover Work
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/discover',
+                name: 'discover',
+                builder: (_, state) => const DiscoverScreen(),
+              ),
+              GoRoute(
+                path: '/discover/creator/:creatorId',
+                name: 'discover_creator_detail',
+                builder: (_, state) => CreatorPublicDetailScreen(
+                  creatorId: state.pathParameters['creatorId']!,
+                ),
+              ),
+              GoRoute(
+                path: '/shortlists',
+                name: 'shortlists',
+                builder: (_, state) => const ShortlistsScreen(),
+              ),
+              GoRoute(
+                path: '/shortlists/:shortlistId',
+                name: 'shortlist_detail',
+                builder: (_, state) => ShortlistDetailScreen(
+                  shortlistId: state.pathParameters['shortlistId']!,
+                ),
+              ),
+              GoRoute(
+                path: '/compare',
+                name: 'compare',
+                builder: (_, state) => const CreatorComparisonScreen(),
+              ),
+              GoRoute(
+                path: '/opportunities',
+                name: 'opportunities',
+                builder: (_, state) => const CreatorOpportunitiesScreen(),
+              ),
+              GoRoute(
+                path: '/opportunities/:campaignId',
+                name: 'opportunity_detail',
+                builder: (_, state) => CampaignDetailScreen(
+                  campaignId: state.pathParameters['campaignId']!,
+                ),
+              ),
+              GoRoute(
+                path: '/applications',
+                name: 'my_applications',
+                builder: (_, state) => const CreatorApplicationsScreen(),
+              ),
+              GoRoute(
+                path: '/applications/:applicationId',
+                name: 'application_detail',
+                builder: (_, state) => CreatorApplicationDetailScreen(
+                  applicationId: state.pathParameters['applicationId']!,
+                ),
+              ),
+              GoRoute(
+                path: '/collaborations/:collaborationId',
+                name: 'collaboration_workspace',
+                builder: (_, state) => CollaborationWorkspaceScreen(
+                  collaborationId: state.pathParameters['collaborationId']!,
+                ),
+              ),
+              GoRoute(
+                path: '/activity',
+                name: 'creator_activity',
+                builder: (_, state) => const ActivityScreen(),
+              ),
+
+              // Phase 03: Contact & Outreach Routes
+              GoRoute(
+                path: '/outreach',
+                name: 'my_outreach',
+                builder: (_, state) => const MyOutreachScreen(),
+              ),
+              GoRoute(
+                path: '/outreach/chat/:conversationId',
+                name: 'outreach_chat',
+                builder: (_, state) => OutreachChatScreen(
+                  conversationId: state.pathParameters['conversationId']!,
+                ),
+              ),
+              GoRoute(
+                path: '/creator/contact-requests',
+                name: 'creator_contact_requests',
+                builder: (_, state) => const CreatorContactRequestsScreen(),
+              ),
+              GoRoute(
+                path: '/creator/contact-preferences',
+                name: 'creator_contact_preferences',
+                builder: (_, state) => const ContactPreferencesScreen(),
+              ),
+
+              // Agency Talent
+              GoRoute(
+                path: '/talent',
+                name: 'agency_talent',
+                builder: (_, state) => const AgencyTalentScreen(),
+              ),
+
+              // Brand & Agency Campaigns
+              GoRoute(
+                path: '/campaigns',
+                name: 'brand_campaigns',
+                builder: (_, state) => const BrandCampaignsScreen(),
+              ),
+              GoRoute(
+                path: '/campaigns/new',
+                name: 'campaign_create',
+                builder: (_, state) => const CampaignCreationScreen(),
+              ),
+              GoRoute(
+                path: '/campaigns/:campaignId/edit',
+                name: 'campaign_edit',
+                builder: (_, state) => CampaignCreationScreen(
+                  draftCampaignId: state.pathParameters['campaignId'],
+                ),
+              ),
+              GoRoute(
+                path: '/campaigns/:campaignId',
+                name: 'brand_campaign_detail',
+                builder: (_, state) => CampaignDetailScreen(
+                  campaignId: state.pathParameters['campaignId']!,
+                ),
+              ),
+              GoRoute(
+                path: '/campaigns/:campaignId/applicants',
+                name: 'campaign_applicants',
+                builder: (_, state) => CampaignApplicantDashboardScreen(
+                  campaignId: state.pathParameters['campaignId']!,
+                ),
+              ),
+            ],
+          ),
+          // Branch 4: Profile / Workspace
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/profile',
+                name: 'profile',
+                builder: (context, state) {
+                  final primaryRole = ref
+                      .read(sessionProvider)
+                      .snapshot
+                      ?.account
+                      .primaryRoleLabel;
+                  return switch (primaryRole) {
+                    ProfessionalRole.creator => const CreatorProfileScreen(),
+                    ProfessionalRole.brandMarketer =>
+                      const BrandProfileScreen(),
+                    ProfessionalRole.agency => const AgencyProfileScreen(),
+                    ProfessionalRole.talentManager =>
+                      const TalentManagerProfileScreen(),
+                    _ => const ProfileScreen(),
+                  };
+                },
+              ),
+              GoRoute(
+                path: '/profile/edit',
+                name: 'profile_edit',
+                builder: (_, state) => const EditCreatorProfileScreen(),
+              ),
+              GoRoute(
+                path: '/profile/edit/brand',
+                name: 'profile_edit_brand',
+                builder: (_, state) => const EditBrandProfileScreen(),
+              ),
+              GoRoute(
+                path: '/profile/edit/agency',
+                name: 'profile_edit_agency',
+                builder: (_, state) => const EditAgencyProfileScreen(),
+              ),
+              GoRoute(
+                path: '/profile/edit/socials',
+                name: 'profile_edit_socials',
+                builder: (_, state) => const EditSocialsScreen(),
+              ),
+              GoRoute(
+                path: '/profile/edit/rates',
+                name: 'profile_edit_rates',
+                redirect: (_, state) => '/profile',
+              ),
+              GoRoute(
+                path: '/profile/edit/portfolio',
+                name: 'profile_edit_portfolio',
+                builder: (_, state) => const EditPortfolioScreen(),
+              ),
+              GoRoute(
+                path: '/profile/edit/collabs',
+                name: 'profile_edit_collabs',
+                builder: (_, state) => const EditCollaborationsScreen(),
+              ),
+              GoRoute(
+                path: '/settings',
+                name: 'settings',
+                builder: (_, state) => const SettingsScreen(),
+              ),
+              GoRoute(
+                path: '/gallery',
+                name: 'gallery',
+                builder: (_, state) => const GalleryScreen(),
+              ),
+            ],
+          ),
+        ],
       ),
     ],
   );
