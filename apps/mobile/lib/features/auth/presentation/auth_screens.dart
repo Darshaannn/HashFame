@@ -27,9 +27,12 @@ class WelcomeScreen extends ConsumerWidget {
       ),
       if (ref.watch(sessionProvider).failure case final failure?)
         AppErrorState(message: failure.message),
+      AppButton(label: 'Create Account', onPressed: () => context.go('/roles')),
+      const SizedBox(height: AppSpacing.sm),
       AppButton(
-        label: 'Get started or sign in',
-        onPressed: () => context.go('/roles'),
+        label: 'Log In',
+        secondary: true,
+        onPressed: () => context.go('/auth'),
       ),
     ],
   );
