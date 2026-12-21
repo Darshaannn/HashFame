@@ -260,63 +260,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                   campaignId: state.pathParameters['campaignId']!,
                 ),
               ),
-              GoRoute(
-                path: '/applications',
-                name: 'my_applications',
-                builder: (_, state) => const CreatorApplicationsScreen(),
-              ),
-              GoRoute(
-                path: '/applications/:applicationId',
-                name: 'application_detail',
-                builder: (_, state) => CreatorApplicationDetailScreen(
-                  applicationId: state.pathParameters['applicationId']!,
-                ),
-              ),
-              GoRoute(
-                path: '/collaborations/:collaborationId',
-                name: 'collaboration_workspace',
-                builder: (_, state) => CollaborationWorkspaceScreen(
-                  collaborationId: state.pathParameters['collaborationId']!,
-                ),
-              ),
-              GoRoute(
-                path: '/activity',
-                name: 'creator_activity',
-                builder: (_, state) => const ActivityScreen(),
-              ),
-
-              // Phase 03: Contact & Outreach Routes
-              GoRoute(
-                path: '/outreach',
-                name: 'my_outreach',
-                builder: (_, state) => const MyOutreachScreen(),
-              ),
-              GoRoute(
-                path: '/outreach/chat/:conversationId',
-                name: 'outreach_chat',
-                builder: (_, state) => OutreachChatScreen(
-                  conversationId: state.pathParameters['conversationId']!,
-                ),
-              ),
-              GoRoute(
-                path: '/creator/contact-requests',
-                name: 'creator_contact_requests',
-                builder: (_, state) => const CreatorContactRequestsScreen(),
-              ),
-              GoRoute(
-                path: '/creator/contact-preferences',
-                name: 'creator_contact_preferences',
-                builder: (_, state) => const ContactPreferencesScreen(),
-              ),
-
-              // Agency Talent
-              GoRoute(
-                path: '/talent',
-                name: 'agency_talent',
-                builder: (_, state) => const AgencyTalentScreen(),
-              ),
-
-              // Brand & Agency Campaigns
+            ],
+          ),
+          // Branch 2: My Work / Campaigns
+          StatefulShellBranch(
+            routes: [
               GoRoute(
                 path: '/campaigns',
                 name: 'brand_campaigns',
@@ -348,11 +296,69 @@ final routerProvider = Provider<GoRouter>((ref) {
                   campaignId: state.pathParameters['campaignId']!,
                 ),
               ),
+              GoRoute(
+                path: '/applications',
+                name: 'my_applications',
+                builder: (_, state) => const CreatorApplicationsScreen(),
+              ),
+              GoRoute(
+                path: '/applications/:applicationId',
+                name: 'application_detail',
+                builder: (_, state) => CreatorApplicationDetailScreen(
+                  applicationId: state.pathParameters['applicationId']!,
+                ),
+              ),
+              GoRoute(
+                path: '/collaborations/:collaborationId',
+                name: 'collaboration_workspace',
+                builder: (_, state) => CollaborationWorkspaceScreen(
+                  collaborationId: state.pathParameters['collaborationId']!,
+                ),
+              ),
+            ],
+          ),
+          // Branch 3: Inbox
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/activity',
+                name: 'creator_activity',
+                builder: (_, state) => const ActivityScreen(),
+              ),
+
+              // Phase 03: Contact & Outreach Routes
+              GoRoute(
+                path: '/outreach',
+                name: 'my_outreach',
+                builder: (_, state) => const MyOutreachScreen(),
+              ),
+              GoRoute(
+                path: '/outreach/chat/:conversationId',
+                name: 'outreach_chat',
+                builder: (_, state) => OutreachChatScreen(
+                  conversationId: state.pathParameters['conversationId']!,
+                ),
+              ),
+              GoRoute(
+                path: '/creator/contact-requests',
+                name: 'creator_contact_requests',
+                builder: (_, state) => const CreatorContactRequestsScreen(),
+              ),
+              GoRoute(
+                path: '/creator/contact-preferences',
+                name: 'creator_contact_preferences',
+                builder: (_, state) => const ContactPreferencesScreen(),
+              ),
             ],
           ),
           // Branch 4: Profile / Workspace
           StatefulShellBranch(
             routes: [
+              GoRoute(
+                path: '/talent',
+                name: 'agency_talent',
+                builder: (_, state) => const AgencyTalentScreen(),
+              ),
               GoRoute(
                 path: '/profile',
                 name: 'profile',
