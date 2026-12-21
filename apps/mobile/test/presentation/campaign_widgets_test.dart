@@ -79,6 +79,9 @@ void main() {
         workspaceRepositoryProvider.overrideWithValue(
           _TestWorkspaceRepository(),
         ),
+        sharedActiveOrganizationIdProvider.overrideWithValue(
+          '11111111-1111-4111-8111-111111111111',
+        ),
       ],
       child: MaterialApp(home: child),
     );
