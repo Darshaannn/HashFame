@@ -5,8 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../../../app/providers.dart';
 import '../../../core/design_system/components.dart';
 import '../../../core/design_system/tokens.dart';
-import '../../assistant/domain/assistant_service.dart';
-import '../../assistant/presentation/assistant_modal_sheet.dart';
+import '../../../core/errors/app_failure.dart';
+import '../../workspace/presentation/workspace_controller.dart';
 import '../domain/campaign.dart';
 import 'campaign_controller.dart';
 
@@ -22,39 +22,51 @@ class CampaignCreationScreen extends ConsumerStatefulWidget {
 
 class _CampaignCreationScreenState
     extends ConsumerState<CampaignCreationScreen> {
-  int _currentStep = 0;
+  int _currentStage = 0;
   String? _savedCampaignId;
+  bool _isSaving = false;
+  bool _isSubmitting = false;
 
-  // Step 1: Basics
+  // Stage 1: Campaign Details
   final _titleController = TextEditingController();
   final _objectiveController = TextEditingController();
   final _descriptionController = TextEditingController();
-
-  // Step 2: Requirements & Location
   final _slotsController = TextEditingController(text: '1');
   final _cityController = TextEditingController();
   final _stateController = TextEditingController();
   final _minFollowersController = TextEditingController();
 
-  // Step 3: Deliverables
+  // Stage 2: Deliverables & Budget
   final List<CampaignDeliverable> _deliverables = [];
-
-  // Step 4: Compensation
   CampaignCompensationType _compensationType = CampaignCompensationType.paid;
   final _budgetMinController = TextEditingController();
   final _budgetMaxController = TextEditingController();
   final _barterDescController = TextEditingController();
-
-  // Step 5: Usage Rights
   bool _organicReposting = true;
   bool _paidUsage = false;
   bool _whitelisting = false;
   bool _contentApproval = true;
   bool _disclosureRequired = true;
-
-  // Step 6: Timeline
   DateTime? _appDeadline;
   DateTime? _contentDeadline;
+
+  static const _platforms = [
+    'Instagram',
+    'YouTube',
+    'Facebook',
+    'LinkedIn',
+    'X',
+    'Other',
+  ];
+
+  static const _formatsByPlatform = <String, List<String>>{
+    'Instagram': ['Reels', 'Stories', 'Posts', 'Carousels', 'UGC', 'Custom'],
+    'YouTube': ['Shorts', 'Videos', 'Integrations', 'UGC', 'Custom'],
+    'Facebook': ['Reels', 'Posts', 'Stories', 'Videos', 'Custom'],
+    'LinkedIn': ['Posts', 'Carousels', 'Videos', 'Custom'],
+    'X': ['Posts', 'Videos', 'Custom'],
+    'Other': ['UGC', 'Videos', 'Posts', 'Custom'],
+  };
 
   @override
   void initState() {
@@ -65,35 +77,6 @@ class _CampaignCreationScreenState
         (_) => _loadExistingCampaign(),
       );
     }
-  }
-
-  Future<void> _loadExistingCampaign() async {
-    final campaign = await ref
-        .read(campaignRepositoryProvider)
-        .getCampaign(_savedCampaignId!);
-    if (!mounted) return;
-    setState(() {
-      _titleController.text = campaign.title;
-      _objectiveController.text = campaign.objective ?? '';
-      _descriptionController.text = campaign.description;
-      _slotsController.text = campaign.creatorSlots.toString();
-      _cityController.text = campaign.targetCity ?? '';
-      _stateController.text = campaign.targetState ?? '';
-      _minFollowersController.text = campaign.minFollowers?.toString() ?? '';
-      _compensationType = campaign.compensationType;
-      _budgetMinController.text = campaign.budgetMin?.toStringAsFixed(0) ?? '';
-      _budgetMaxController.text = campaign.budgetMax?.toStringAsFixed(0) ?? '';
-      _barterDescController.text = campaign.barterDescription ?? '';
-      _organicReposting = campaign.usageRights.organicRepostingAllowed;
-      _paidUsage = campaign.usageRights.paidUsageRequired;
-      _whitelisting = campaign.usageRights.whitelistingRequired;
-      _contentApproval = campaign.usageRights.contentApprovalRequired;
-      _disclosureRequired = campaign.usageRights.disclosureRequired;
-      _appDeadline = campaign.applicationDeadline;
-      _contentDeadline = campaign.contentDeadline;
-      _deliverables.clear();
-      _deliverables.addAll(campaign.deliverables);
-    });
   }
 
   @override
@@ -111,525 +94,374 @@ class _CampaignCreationScreenState
     super.dispose();
   }
 
-  Future<void> _saveDraft() async {
-    final orgId = await ref.read(activeOrganizationIdProvider.future);
-    if (orgId == null) return;
-
-    final slots = int.tryParse(_slotsController.text.trim()) ?? 1;
-    final budgetMin = double.tryParse(_budgetMinController.text.trim());
-    final budgetMax = double.tryParse(_budgetMaxController.text.trim());
-    final minFollowers = int.tryParse(_minFollowersController.text.trim());
-
-    if (_savedCampaignId == null) {
-      final created = await ref
-          .read(campaignActionControllerProvider.notifier)
-          .createDraft(
-            organizationId: orgId,
-            title: _titleController.text.trim().isEmpty
-                ? 'Untitled Campaign'
-                : _titleController.text.trim(),
-            description: _descriptionController.text.trim().isEmpty
-                ? 'Campaign description draft'
-                : _descriptionController.text.trim(),
-            objective: _objectiveController.text.trim().isEmpty
-                ? null
-                : _objectiveController.text.trim(),
-            compensationType: _compensationType,
-            budgetMin: budgetMin,
-            budgetMax: budgetMax,
-            barterDescription: _barterDescController.text.trim().isEmpty
-                ? null
-                : _barterDescController.text.trim(),
-            creatorSlots: slots,
-            targetCity: _cityController.text.trim().isEmpty
-                ? null
-                : _cityController.text.trim(),
-            targetState: _stateController.text.trim().isEmpty
-                ? null
-                : _stateController.text.trim(),
-            minFollowers: minFollowers,
-            deliverables: _deliverables,
-            usageRights: CampaignUsageRights(
-              organicRepostingAllowed: _organicReposting,
-              paidUsageRequired: _paidUsage,
-              whitelistingRequired: _whitelisting,
-              contentApprovalRequired: _contentApproval,
-              disclosureRequired: _disclosureRequired,
-            ),
-            applicationDeadline: _appDeadline,
-            contentDeadline: _contentDeadline,
-          );
-      if (created != null && mounted) {
-        setState(() => _savedCampaignId = created.id);
-      }
-    } else {
-      await ref
-          .read(campaignActionControllerProvider.notifier)
-          .updateDraft(
-            campaignId: _savedCampaignId!,
-            title: _titleController.text.trim(),
-            description: _descriptionController.text.trim(),
-            objective: _objectiveController.text.trim().isEmpty
-                ? null
-                : _objectiveController.text.trim(),
-            compensationType: _compensationType,
-            budgetMin: budgetMin,
-            budgetMax: budgetMax,
-            barterDescription: _barterDescController.text.trim().isEmpty
-                ? null
-                : _barterDescController.text.trim(),
-            creatorSlots: slots,
-            targetCity: _cityController.text.trim().isEmpty
-                ? null
-                : _cityController.text.trim(),
-            targetState: _stateController.text.trim().isEmpty
-                ? null
-                : _stateController.text.trim(),
-            minFollowers: minFollowers,
-            deliverables: _deliverables,
-            usageRights: CampaignUsageRights(
-              organicRepostingAllowed: _organicReposting,
-              paidUsageRequired: _paidUsage,
-              whitelistingRequired: _whitelisting,
-              contentApprovalRequired: _contentApproval,
-              disclosureRequired: _disclosureRequired,
-            ),
-            applicationDeadline: _appDeadline,
-            contentDeadline: _contentDeadline,
-          );
+  Future<void> _loadExistingCampaign() async {
+    try {
+      final campaign = await ref
+          .read(campaignRepositoryProvider)
+          .getCampaign(_savedCampaignId!);
+      if (!mounted) return;
+      setState(() {
+        _titleController.text = campaign.title;
+        _objectiveController.text = campaign.objective ?? '';
+        _descriptionController.text = campaign.description;
+        _slotsController.text = campaign.creatorSlots.toString();
+        _cityController.text = campaign.targetCity ?? '';
+        _stateController.text = campaign.targetState ?? '';
+        _minFollowersController.text = campaign.minFollowers?.toString() ?? '';
+        _deliverables
+          ..clear()
+          ..addAll(campaign.deliverables);
+        _compensationType = campaign.compensationType;
+        _budgetMinController.text = campaign.budgetMin?.toString() ?? '';
+        _budgetMaxController.text = campaign.budgetMax?.toString() ?? '';
+        _barterDescController.text = campaign.barterDescription ?? '';
+        _organicReposting = campaign.organicRepostingAllowed;
+        _paidUsage = campaign.paidUsageAllowed;
+        _whitelisting = campaign.whitelistingAllowed;
+        _contentApproval = campaign.contentApprovalRequired;
+        _disclosureRequired = campaign.disclosureRequired;
+        _appDeadline = campaign.applicationDeadline;
+        _contentDeadline = campaign.contentDeadline;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(mapFailure(e).message)));
     }
+  }
+
+  Future<bool> _persistDraft({bool showSuccess = true}) async {
+    if (_isSaving) return false;
+    final orgId = ref.read(sharedActiveOrganizationIdProvider);
+    if (orgId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Select or create an active workspace first.'),
+        ),
+      );
+      return false;
+    }
+    final title = _titleController.text.trim();
+    final description = _descriptionController.text.trim();
+    if (title.isEmpty || description.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Campaign title and description are required.'),
+        ),
+      );
+      return false;
+    }
+
+    setState(() => _isSaving = true);
+    try {
+      final repo = ref.read(campaignRepositoryProvider);
+      final slots = int.tryParse(_slotsController.text.trim()) ?? 1;
+      final minFollowers = int.tryParse(_minFollowersController.text.trim());
+      final budgetMin = double.tryParse(_budgetMinController.text.trim());
+      final budgetMax = double.tryParse(_budgetMaxController.text.trim());
+
+      if (_savedCampaignId == null) {
+        final created = await repo.createDraft(
+          organizationId: orgId,
+          title: title,
+          description: description,
+          objective: _objectiveController.text.trim().isEmpty
+              ? null
+              : _objectiveController.text.trim(),
+          compensationType: _compensationType,
+          budgetMin: budgetMin,
+          budgetMax: budgetMax,
+          barterDescription: _barterDescController.text.trim().isEmpty
+              ? null
+              : _barterDescController.text.trim(),
+          creatorSlots: slots,
+          targetCity: _cityController.text.trim().isEmpty
+              ? null
+              : _cityController.text.trim(),
+          targetState: _stateController.text.trim().isEmpty
+              ? null
+              : _stateController.text.trim(),
+          minFollowers: minFollowers,
+          applicationDeadline: _appDeadline,
+          contentDeadline: _contentDeadline,
+          organicRepostingAllowed: _organicReposting,
+          paidUsageAllowed: _paidUsage,
+          whitelistingAllowed: _whitelisting,
+          contentApprovalRequired: _contentApproval,
+          disclosureRequired: _disclosureRequired,
+          deliverables: List<CampaignDeliverable>.from(_deliverables),
+        );
+        _savedCampaignId = created.id;
+      } else {
+        await repo.updateDraft(
+          campaignId: _savedCampaignId!,
+          title: title,
+          description: description,
+          objective: _objectiveController.text.trim().isEmpty
+              ? null
+              : _objectiveController.text.trim(),
+          compensationType: _compensationType,
+          budgetMin: budgetMin,
+          budgetMax: budgetMax,
+          barterDescription: _barterDescController.text.trim().isEmpty
+              ? null
+              : _barterDescController.text.trim(),
+          creatorSlots: slots,
+          targetCity: _cityController.text.trim().isEmpty
+              ? null
+              : _cityController.text.trim(),
+          targetState: _stateController.text.trim().isEmpty
+              ? null
+              : _stateController.text.trim(),
+          minFollowers: minFollowers,
+          applicationDeadline: _appDeadline,
+          contentDeadline: _contentDeadline,
+          organicRepostingAllowed: _organicReposting,
+          paidUsageAllowed: _paidUsage,
+          whitelistingAllowed: _whitelisting,
+          contentApprovalRequired: _contentApproval,
+          disclosureRequired: _disclosureRequired,
+          deliverables: List<CampaignDeliverable>.from(_deliverables),
+        );
+      }
+
+      ref.invalidate(organizationCampaignsProvider(orgId));
+      if (mounted && showSuccess) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Campaign draft saved.')));
+      }
+      return true;
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(mapFailure(e).message)));
+      }
+      return false;
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  Future<void> _submitForReview() async {
+    if (_isSubmitting) return;
+    setState(() => _isSubmitting = true);
+    try {
+      final saved = await _persistDraft(showSuccess: false);
+      if (!saved || _savedCampaignId == null) return;
+      await ref
+          .read(campaignRepositoryProvider)
+          .submitForReview(_savedCampaignId!);
+      final orgId = ref.read(sharedActiveOrganizationIdProvider);
+      if (orgId != null) {
+        ref.invalidate(organizationCampaignsProvider(orgId));
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Campaign submitted for review.')),
+        );
+        context.pop();
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(mapFailure(e).message)));
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  void _openDeliverableEditor({int? index}) {
+    final existing = index != null ? _deliverables[index] : null;
+    var platform = existing?.platform ?? 'Instagram';
+    var formats = _formatsByPlatform[platform] ?? const ['Custom'];
+    var format = existing != null && formats.contains(existing.format)
+        ? existing.format
+        : formats.first;
+    final qtyController = TextEditingController(
+      text: (existing?.quantity ?? 1).toString(),
+    );
+    final specsController = TextEditingController(
+      text: existing?.specifications ?? '',
+    );
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => Padding(
+          padding: EdgeInsets.only(
+            left: AppSpacing.lg,
+            right: AppSpacing.lg,
+            top: AppSpacing.lg,
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + AppSpacing.lg,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  index == null ? 'Add Deliverable' : 'Edit Deliverable',
+                  style: Theme.of(ctx).textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                DropdownButtonFormField<String>(
+                  initialValue: platform,
+                  decoration: const InputDecoration(labelText: 'Platform'),
+                  items: _platforms
+                      .map((p) => DropdownMenuItem(value: p, child: Text(p)))
+                      .toList(),
+                  onChanged: (val) {
+                    if (val == null) return;
+                    setModalState(() {
+                      platform = val;
+                      formats =
+                          _formatsByPlatform[platform] ?? const ['Custom'];
+                      format = formats.first;
+                    });
+                  },
+                ),
+                const SizedBox(height: AppSpacing.md),
+                DropdownButtonFormField<String>(
+                  initialValue: format,
+                  decoration: const InputDecoration(labelText: 'Format'),
+                  items: formats
+                      .map((f) => DropdownMenuItem(value: f, child: Text(f)))
+                      .toList(),
+                  onChanged: (val) {
+                    if (val != null) setModalState(() => format = val);
+                  },
+                ),
+                const SizedBox(height: AppSpacing.md),
+                TextField(
+                  controller: qtyController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Quantity'),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                TextField(
+                  controller: specsController,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Specifications / Notes',
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                AppButton(
+                  label: index == null ? 'Add Deliverable' : 'Save Deliverable',
+                  onPressed: () {
+                    final item = CampaignDeliverable(
+                      id: existing?.id ?? '',
+                      campaignId: _savedCampaignId ?? '',
+                      platform: platform,
+                      format: format,
+                      quantity: int.tryParse(qtyController.text.trim()) ?? 1,
+                      specifications: specsController.text.trim().isEmpty
+                          ? null
+                          : specsController.text.trim(),
+                    );
+                    setState(() {
+                      if (index == null) {
+                        _deliverables.add(item);
+                      } else {
+                        _deliverables[index] = item;
+                      }
+                    });
+                    Navigator.of(ctx).pop();
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final hasChanges =
-        _titleController.text.isNotEmpty ||
-        _descriptionController.text.isNotEmpty;
+    const stageTitles = [
+      'Step 1 of 3: Campaign Details',
+      'Step 2 of 3: Deliverables & Budget',
+      'Step 3 of 3: Review & Submit',
+    ];
 
-    return GGFormExitGuard(
-      hasUnsavedChanges: hasChanges,
-      title: 'Exit campaign creation?',
-      message: 'You have unsubmitted progress in this campaign brief. Would you like to exit?',
-      child: Scaffold(
-        appBar: GGPageAppBar(
-          title: 'Create Campaign',
-          fallbackPath: '/campaigns',
-          actions: [
-            TextButton(
-              onPressed: () async {
-                await _saveDraft();
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Draft saved successfully')),
-                  );
-                }
-              },
-              child: const Text('Save Draft'),
-            ),
-          ],
-        ),
-        body: Stepper(
-          currentStep: _currentStep,
-          onStepContinue: () async {
-            if (_currentStep < 6) {
-              await _saveDraft();
-              if (mounted) {
-                setState(() => _currentStep += 1);
-              }
-            } else {
-              // Final submission
-              await _saveDraft();
-              if (_savedCampaignId != null) {
-                final success = await ref
-                    .read(campaignActionControllerProvider.notifier)
-                    .submitForReview(_savedCampaignId!);
-                if (context.mounted && success) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Campaign submitted for review!'),
-                    ),
-                  );
-                  context.pop();
-                }
-              }
-            }
-          },
-          onStepCancel: () {
-            if (_currentStep > 0) {
-              setState(() => _currentStep -= 1);
-            } else {
-              context.pop();
-            }
-          },
-          steps: [
-            // Step 1: Basics
-            Step(
-              title: const Text('Step 1 of 7: Campaign Basics'),
-              isActive: _currentStep >= 0,
-              content: Column(
+    return Scaffold(
+      appBar: GGPageAppBar(
+        title: 'Create Campaign',
+        fallbackPath: '/campaigns',
+        actions: [
+          TextButton(
+            onPressed: _isSaving ? null : () => _persistDraft(),
+            child: const Text('Save Draft'),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.sm,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  AppTextField(
-                    controller: _titleController,
-                    label: 'Campaign Title *',
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  AppTextField(
-                    controller: _objectiveController,
-                    label: 'Campaign Objective (Optional)',
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  AppTextField(
-                    controller: _descriptionController,
-                    label: 'Detailed Brief & Description *',
-                    maxLength: 2000,
-                  ),
-                  const SizedBox(height: 6),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: AssistantActionChip(
-                      label: 'AI: Refine Campaign Brief',
-                      onTap: () {
-                        AssistantModalSheet.show(
-                          context: context,
-                          role: AssistantRole.brand,
-                          task: AssistantTask.draftBrief,
-                          title: 'Draft Campaign Brief',
-                          contextData: {
-                            'title': _titleController.text.trim(),
-                            'objective': _objectiveController.text.trim(),
-                          },
-                          onSuggestionAccepted: (response) {
-                            if (response.suggestion != null) {
-                              setState(() {
-                                _descriptionController.text =
-                                    response.suggestion!;
-                              });
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('AI brief suggestion applied!'),
-                                  duration: Duration(seconds: 2),
-                                ),
-                              );
-                            }
-                          },
-                        );
-                      },
+                  Text(
+                    stageTitles[_currentStage],
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontFamily: AppTypography.khandFont,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.burgundy,
                     ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  LinearProgressIndicator(
+                    value: (_currentStage + 1) / 3,
+                    color: AppColors.burgundy,
+                    backgroundColor: AppColors.burgundy.withValues(alpha: 0.15),
                   ),
                 ],
               ),
             ),
-
-            // Step 2: Requirements
-            Step(
-              title: const Text('Creator Requirements'),
-              isActive: _currentStep >= 1,
-              content: Column(
-                children: [
-                  AppTextField(
-                    controller: _slotsController,
-                    label: 'Number of Creator Slots',
-                    keyboardType: TextInputType.number,
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  AppTextField(
-                    controller: _cityController,
-                    label: 'Target City (Optional)',
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  AppTextField(
-                    controller: _stateController,
-                    label: 'Target State (Optional)',
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  AppTextField(
-                    controller: _minFollowersController,
-                    label: 'Minimum Followers (Optional)',
-                    keyboardType: TextInputType.number,
-                  ),
-                ],
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: switch (_currentStage) {
+                  0 => _buildStage1(),
+                  1 => _buildStage2(),
+                  _ => _buildStage3(),
+                },
               ),
             ),
-
-            // Step 3: Deliverables
-            Step(
-              title: const Text('Deliverables'),
-              isActive: _currentStep >= 2,
-              content: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            Padding(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Row(
                 children: [
-                  ..._deliverables.asMap().entries.map(
-                    (entry) => ListTile(
-                      title: Text(
-                        '${entry.value.quantity}x ${entry.value.deliverableType.label}',
-                      ),
-                      subtitle: Text(entry.value.platform),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.delete, color: AppColors.error),
-                        onPressed: () =>
-                            setState(() => _deliverables.removeAt(entry.key)),
+                  if (_currentStage > 0)
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => setState(() => _currentStage--),
+                        child: const Text('Back'),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Row(
-                    children: [
-                      OutlinedButton.icon(
-                        icon: const Icon(Icons.add),
-                        label: const Text('Add Deliverable'),
-                        onPressed: () {
-                          setState(() {
-                            _deliverables.add(
-                              CampaignDeliverable(
-                                id: 'del_${DateTime.now().millisecondsSinceEpoch}',
-                                campaignId: _savedCampaignId ?? '',
-                                deliverableType:
-                                    CampaignDeliverableType.instagramReel,
-                                platform: 'Instagram',
-                                quantity: 1,
-                              ),
-                            );
-                          });
-                        },
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      AssistantActionChip(
-                        label: 'AI: Suggest Deliverables',
-                        onTap: () {
-                          AssistantModalSheet.show(
-                            context: context,
-                            role: AssistantRole.brand,
-                            task: AssistantTask.suggestDeliverables,
-                            title: 'Suggest Deliverables',
-                            contextData: {
-                              'title': _titleController.text.trim(),
-                              'objective': _objectiveController.text.trim(),
-                            },
-                            onSuggestionAccepted: (response) {
-                              setState(() {
-                                if (_deliverables.isEmpty) {
-                                  _deliverables.add(
-                                    CampaignDeliverable(
-                                      id: 'del_${DateTime.now().millisecondsSinceEpoch}',
-                                      campaignId: _savedCampaignId ?? '',
-                                      deliverableType:
-                                          CampaignDeliverableType.instagramReel,
-                                      platform: 'Instagram',
-                                      quantity: 1,
-                                    ),
-                                  );
-                                  _deliverables.add(
-                                    CampaignDeliverable(
-                                      id: 'del_${DateTime.now().millisecondsSinceEpoch + 1}',
-                                      campaignId: _savedCampaignId ?? '',
-                                      deliverableType: CampaignDeliverableType
-                                          .instagramStory,
-                                      platform: 'Instagram',
-                                      quantity: 2,
-                                    ),
-                                  );
-                                }
-                              });
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'AI deliverable requirements applied!',
-                                  ),
-                                  duration: Duration(seconds: 2),
-                                ),
-                              );
-                            },
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-
-            // Step 4: Compensation
-            Step(
-              title: const Text('Compensation'),
-              isActive: _currentStep >= 3,
-              content: Column(
-                children: [
-                  DropdownButtonFormField<CampaignCompensationType>(
-                    initialValue: _compensationType,
-                    decoration: const InputDecoration(
-                      labelText: 'Compensation Type',
-                    ),
-                    items: CampaignCompensationType.values
-                        .map(
-                          (type) => DropdownMenuItem(
-                            value: type,
-                            child: Text(type.label),
+                  if (_currentStage > 0) const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: _currentStage < 2
+                        ? AppButton(
+                            label: 'Continue',
+                            onPressed: () => setState(() => _currentStage++),
+                          )
+                        : AppButton(
+                            label: _isSubmitting
+                                ? 'Submitting...'
+                                : 'Submit for Review',
+                            onPressed: _isSubmitting ? null : _submitForReview,
                           ),
-                        )
-                        .toList(),
-                    onChanged: (val) => setState(
-                      () => _compensationType =
-                          val ?? CampaignCompensationType.paid,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  if (_compensationType != CampaignCompensationType.barter) ...[
-                    Row(
-                      children: [
-                        Expanded(
-                          child: AppTextField(
-                            controller: _budgetMinController,
-                            label: 'Min Budget (₹)',
-                            keyboardType: TextInputType.number,
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          child: AppTextField(
-                            controller: _budgetMaxController,
-                            label: 'Max Budget (₹)',
-                            keyboardType: TextInputType.number,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                  ],
-                  if (_compensationType != CampaignCompensationType.paid) ...[
-                    AppTextField(
-                      controller: _barterDescController,
-                      label: 'Barter Product Details',
-                    ),
-                  ],
-                ],
-              ),
-            ),
-
-            // Step 5: Usage Rights
-            Step(
-              title: const Text('Usage Rights & Terms'),
-              isActive: _currentStep >= 4,
-              content: Column(
-                children: [
-                  SwitchListTile(
-                    title: const Text('Organic Reposting on Brand Handles'),
-                    value: _organicReposting,
-                    onChanged: (v) => setState(() => _organicReposting = v),
-                  ),
-                  SwitchListTile(
-                    title: const Text('Paid Ad Usage Permission Required'),
-                    value: _paidUsage,
-                    onChanged: (v) => setState(() => _paidUsage = v),
-                  ),
-                  SwitchListTile(
-                    title: const Text('Brand Whitelisting Required'),
-                    value: _whitelisting,
-                    onChanged: (v) => setState(() => _whitelisting = v),
-                  ),
-                  SwitchListTile(
-                    title: const Text(
-                      'Brand Content Approval Required Before Posting',
-                    ),
-                    value: _contentApproval,
-                    onChanged: (v) => setState(() => _contentApproval = v),
-                  ),
-                  SwitchListTile(
-                    title: const Text('Paid Partnership / Collab Tag Required'),
-                    value: _disclosureRequired,
-                    onChanged: (v) => setState(() => _disclosureRequired = v),
-                  ),
-                ],
-              ),
-            ),
-
-            // Step 6: Timeline
-            Step(
-              title: const Text('Timeline & Deadlines'),
-              isActive: _currentStep >= 5,
-              content: Column(
-                children: [
-                  ListTile(
-                    title: const Text('Application Deadline'),
-                    subtitle: Text(
-                      _appDeadline == null
-                          ? 'Not set'
-                          : '${_appDeadline!.day}/${_appDeadline!.month}/${_appDeadline!.year}',
-                    ),
-                    trailing: const Icon(Icons.calendar_today),
-                    onTap: () async {
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate: DateTime.now().add(
-                          const Duration(days: 7),
-                        ),
-                        firstDate: DateTime.now(),
-                        lastDate: DateTime.now().add(const Duration(days: 365)),
-                      );
-                      if (picked != null) {
-                        setState(() => _appDeadline = picked);
-                      }
-                    },
-                  ),
-                  ListTile(
-                    title: const Text('Content Delivery Due Date'),
-                    subtitle: Text(
-                      _contentDeadline == null
-                          ? 'Not set'
-                          : '${_contentDeadline!.day}/${_contentDeadline!.month}/${_contentDeadline!.year}',
-                    ),
-                    trailing: const Icon(Icons.calendar_today),
-                    onTap: () async {
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate: DateTime.now().add(
-                          const Duration(days: 14),
-                        ),
-                        firstDate: DateTime.now(),
-                        lastDate: DateTime.now().add(const Duration(days: 365)),
-                      );
-                      if (picked != null) {
-                        setState(() => _contentDeadline = picked);
-                      }
-                    },
-                  ),
-                ],
-              ),
-            ),
-
-            // Step 7: Preview & Submit
-            Step(
-              title: const Text('Review & Submit'),
-              isActive: _currentStep >= 6,
-              content: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Review your campaign brief before submitting for moderation.',
-                    style: TextStyle(color: AppColors.muted),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  AppCard(
-                    child: Padding(
-                      padding: const EdgeInsets.all(AppSpacing.md),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _titleController.text,
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text('Compensation: ${_compensationType.label}'),
-                          Text(
-                            'Deliverables: ${_deliverables.length} required',
-                          ),
-                          Text('Slots: ${_slotsController.text} creator(s)'),
-                        ],
-                      ),
-                    ),
                   ),
                 ],
               ),
@@ -637,6 +469,194 @@ class _CampaignCreationScreenState
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildStage1() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _titleController,
+          decoration: const InputDecoration(labelText: 'Campaign Title *'),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        TextField(
+          controller: _objectiveController,
+          decoration: const InputDecoration(labelText: 'Campaign Objective'),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        TextField(
+          controller: _descriptionController,
+          maxLines: 3,
+          decoration: const InputDecoration(labelText: 'Description *'),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        TextField(
+          controller: _slotsController,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'Creator Slots'),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _cityController,
+                decoration: const InputDecoration(labelText: 'Target City'),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: TextField(
+                controller: _stateController,
+                decoration: const InputDecoration(labelText: 'Target State'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
+        TextField(
+          controller: _minFollowersController,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'Min Followers'),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStage2() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              'Deliverables (${_deliverables.length})',
+              style: Theme.of(context).textTheme.titleSmall
+                  ?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            TextButton.icon(
+              onPressed: () => _openDeliverableEditor(),
+              icon: const Icon(Icons.add),
+              label: const Text('Add Deliverable'),
+            ),
+          ],
+        ),
+        for (var i = 0; i < _deliverables.length; i++)
+          Card(
+            child: ListTile(
+              title: Text(
+                '${_deliverables[i].quantity}x ${_deliverables[i].platform} ${_deliverables[i].format}',
+              ),
+              subtitle: _deliverables[i].specifications != null
+                  ? Text(_deliverables[i].specifications!)
+                  : null,
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.edit_outlined),
+                    onPressed: () => _openDeliverableEditor(index: i),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () => setState(() => _deliverables.removeAt(i)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        const SizedBox(height: AppSpacing.md),
+        DropdownButtonFormField<CampaignCompensationType>(
+          initialValue: _compensationType,
+          decoration: const InputDecoration(labelText: 'Compensation Type'),
+          items: CampaignCompensationType.values
+              .map((t) => DropdownMenuItem(value: t, child: Text(t.name)))
+              .toList(),
+          onChanged: (val) {
+            if (val != null) setState(() => _compensationType = val);
+          },
+        ),
+        const SizedBox(height: AppSpacing.md),
+        if (_compensationType != CampaignCompensationType.barter)
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _budgetMinController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Budget Min'),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: TextField(
+                  controller: _budgetMaxController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Budget Max'),
+                ),
+              ),
+            ],
+          ),
+        if (_compensationType != CampaignCompensationType.paid) ...[
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            controller: _barterDescController,
+            decoration: const InputDecoration(labelText: 'Barter Description'),
+          ),
+        ],
+        const SizedBox(height: AppSpacing.md),
+        CheckboxListTile(
+          value: _organicReposting,
+          title: const Text('Organic Reposting Allowed'),
+          onChanged: (v) => setState(() => _organicReposting = v ?? true),
+        ),
+        CheckboxListTile(
+          value: _paidUsage,
+          title: const Text('Paid Usage Rights'),
+          onChanged: (v) => setState(() => _paidUsage = v ?? false),
+        ),
+        CheckboxListTile(
+          value: _whitelisting,
+          title: const Text('Whitelisting Allowed'),
+          onChanged: (v) => setState(() => _whitelisting = v ?? false),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStage3() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(
+            _titleController.text.trim().isEmpty
+                ? 'Untitled Campaign'
+                : _titleController.text.trim(),
+          ),
+          subtitle: Text(_descriptionController.text.trim()),
+          trailing: TextButton(
+            onPressed: () => setState(() => _currentStage = 0),
+            child: const Text('Edit Details'),
+          ),
+        ),
+        const Divider(),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text('Deliverables: ${_deliverables.length}'),
+          subtitle: Text(
+            'Compensation: ${_compensationType.name} • Slots: ${_slotsController.text}',
+          ),
+          trailing: TextButton(
+            onPressed: () => setState(() => _currentStage = 1),
+            child: const Text('Edit Deliverables'),
+          ),
+        ),
+      ],
     );
   }
 }

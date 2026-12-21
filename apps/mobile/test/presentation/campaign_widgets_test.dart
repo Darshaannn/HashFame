@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:ggs_mobile/core/config/app_config.dart';
 import 'package:ggs_mobile/features/workspace/domain/workspace.dart';
 import 'package:ggs_mobile/features/workspace/domain/workspace_repository.dart';
 import 'package:ggs_mobile/features/workspace/presentation/workspace_controller.dart';
@@ -64,6 +65,16 @@ void main() {
         referenceDataRepositoryProvider.overrideWithValue(refDataRepo),
         creatorRepositoryProvider.overrideWithValue(FakeCreatorRepository()),
         brandRepositoryProvider.overrideWithValue(FakeBrandRepository()),
+        configProvider.overrideWithValue(
+          const AppConfig(
+            environment: AppEnvironment.local,
+            name: 'Local',
+            supabaseUrl: 'https://example.supabase.co',
+            publishableKey: 'anon',
+            redirectUrl: 'ggs://auth',
+            supportUrl: 'https://example.com/support',
+          ),
+        ),
         workspaceRepositoryProvider.overrideWithValue(
           _TestWorkspaceRepository(),
         ),
@@ -201,7 +212,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Create Campaign'), findsOneWidget);
-        expect(find.text('Step 1 of 7: Campaign Basics'), findsOneWidget);
+        expect(find.text('Step 1 of 3: Campaign Details'), findsOneWidget);
         expect(find.text('Campaign Title *'), findsOneWidget);
         expect(find.text('Save Draft'), findsOneWidget);
       },
