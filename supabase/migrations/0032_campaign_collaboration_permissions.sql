@@ -30,6 +30,36 @@ create trigger campaign_applications_guard_identity
   before update on public.campaign_applications
   for each row execute function private.guard_campaign_application_identity();
 
+create or replace function private.record_campaign_application_initial_history()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into public.campaign_application_status_history (
+    application_id,
+    from_status,
+    to_status,
+    changed_by,
+    reason
+  )
+  values (
+    new.id,
+    null,
+    new.status,
+    coalesce(auth.uid(), new.creator_id),
+    'Application submitted by creator'
+  );
+  return new;
+end;
+$$;
+
+drop trigger if exists campaign_applications_record_initial_history on public.campaign_applications;
+create trigger campaign_applications_record_initial_history
+  after insert on public.campaign_applications
+  for each row execute function private.record_campaign_application_initial_history();
+
 -- 2. Harden withdraw_campaign_application (active check + accurate from_status)
 create or replace function public.withdraw_campaign_application(p_application_id uuid)
 returns public.campaign_applications
@@ -130,6 +160,10 @@ begin
 
   if not (private.has_org_role(v_campaign.organization_id, array['owner', 'manager', 'editor']) or private.is_admin()) then
     raise exception 'Unauthorized' using errcode = '42501';
+  end if;
+
+  if v_app.creator_id = v_actor and not private.is_admin() then
+    raise exception 'Cannot transition your own application' using errcode = '42501';
   end if;
 
   v_from_status := v_app.status;
@@ -316,11 +350,16 @@ begin
   end if;
 
   if exists (
-    select 1 from public.deliverable_submissions
-    where collaboration_id = p_collaboration_id
-      and status in ('submitted', 'revision_requested')
+    select 1
+    from (
+      select distinct on (ds.deliverable_title) ds.status
+      from public.deliverable_submissions ds
+      where ds.collaboration_id = p_collaboration_id
+      order by ds.deliverable_title, ds.version desc
+    ) latest
+    where latest.status <> 'approved'
   ) then
-    raise exception 'Cannot complete collaboration with pending deliverables' using errcode = '22023';
+    raise exception 'Cannot complete collaboration with unapproved current deliverables' using errcode = '22023';
   end if;
 
   v_from_status := v_collab.status;

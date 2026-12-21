@@ -56,6 +56,7 @@ declare
   v_org_legacy uuid := gen_random_uuid();
   v_org_other uuid := gen_random_uuid();
   v_blocked_editor uuid := gen_random_uuid();
+  v_dual_role_creator uuid := gen_random_uuid();
   v_org_a_id uuid := gen_random_uuid();
   v_org_b_id uuid := gen_random_uuid();
   v_campaign_id uuid;
@@ -64,6 +65,7 @@ declare
   v_app_2 uuid;
   v_app_3 uuid;
   v_app_4 uuid;
+  v_app_dual uuid;
   v_app_res public.campaign_applications;
   v_collab_res public.collaborations;
   v_sub_res public.deliverable_submissions;
@@ -86,7 +88,8 @@ begin
     (v_org_viewer, 'p7_vw@example.invalid'),
     (v_org_legacy, 'p7_leg@example.invalid'),
     (v_org_other, 'p7_oth@example.invalid'),
-    (v_blocked_editor, 'p7_bed@example.invalid');
+    (v_blocked_editor, 'p7_bed@example.invalid'),
+    (v_dual_role_creator, 'p7_dual@example.invalid');
 
   update public.profiles set display_name = 'Creator 1', account_state = 'active' where id = v_creator_1;
   update public.profiles set display_name = 'Creator 2', account_state = 'active' where id = v_creator_2;
@@ -100,6 +103,7 @@ begin
   update public.profiles set display_name = 'Org Legacy', account_state = 'active' where id = v_org_legacy;
   update public.profiles set display_name = 'Other Org', account_state = 'active' where id = v_org_other;
   update public.profiles set display_name = 'Blocked Editor', account_state = 'blocked' where id = v_blocked_editor;
+  update public.profiles set display_name = 'Dual Role Creator', account_state = 'active' where id = v_dual_role_creator;
 
   insert into public.creator_profiles (user_id, professional_name)
   values
@@ -107,7 +111,8 @@ begin
     (v_creator_2, 'Creator 2'),
     (v_creator_3, 'Creator 3'),
     (v_creator_4, 'Creator 4'),
-    (v_blocked_creator, 'Blocked Creator');
+    (v_blocked_creator, 'Blocked Creator'),
+    (v_dual_role_creator, 'Dual Role Creator');
 
   insert into public.organizations (id, name, type, created_by)
   values
@@ -122,6 +127,7 @@ begin
     (v_org_a_id, v_org_viewer, 'viewer', 'active'),
     (v_org_a_id, v_org_legacy, 'member', 'active'),
     (v_org_a_id, v_blocked_editor, 'editor', 'active'),
+    (v_org_a_id, v_dual_role_creator, 'editor', 'active'),
     (v_org_b_id, v_org_other, 'owner', 'active');
 
   insert into public.campaigns (id, title, organization_id, created_by, description, status, creator_slots, budget_min, budget_max, content_deadline, application_deadline)
@@ -135,23 +141,35 @@ begin
   -- Switch to authenticated role
   execute 'set local role authenticated';
 
-  -- A) Creator 1 submits application
+  -- A) Creator 1 submits application (atomic initial history recorded by trigger)
   perform set_config('request.jwt.claims', json_build_object('sub', v_creator_1::text, 'role', 'authenticated')::text, true);
   insert into public.campaign_applications (campaign_id, creator_id, pitch)
   values (v_campaign_id, v_creator_1, 'Creator 1 pitch with sufficient length for campaign application.')
   returning id into v_app_1;
+
+  select count(*) into v_count
+  from public.campaign_application_status_history
+  where application_id = v_app_1
+    and from_status is null
+    and to_status = 'submitted'
+    and changed_by = v_creator_1;
+  if v_count <> 1 then
+    raise exception 'Expected 1 atomic initial history record, got %', v_count;
+  end if;
 
   -- B) Creator 1 withdraws own application via RPC; history records from_status = 'submitted'
   v_app_res := public.withdraw_campaign_application(v_app_1);
   if v_app_res.status is distinct from 'withdrawn' then
     raise exception 'Expected withdrawn status, got %', v_app_res.status;
   end if;
-  select from_status::text, to_status::text into v_from_status, v_to_status
+  select count(*) into v_count
   from public.campaign_application_status_history
   where application_id = v_app_1
-  order by created_at desc limit 1;
-  if v_from_status is distinct from 'submitted' or v_to_status is distinct from 'withdrawn' then
-    raise exception 'Expected submitted -> withdrawn history, got % -> %', v_from_status, v_to_status;
+    and from_status = 'submitted'
+    and to_status = 'withdrawn'
+    and changed_by = v_creator_1;
+  if v_count <> 1 then
+    raise exception 'Expected 1 submitted -> withdrawn history record, got %', v_count;
   end if;
 
   -- C) Org editor cannot transition withdrawn application (22023)
@@ -172,6 +190,17 @@ begin
   begin
     v_app_res := public.transition_campaign_application_status(v_app_2, 'selected', 'Self select');
     raise exception 'Expected 42501 for creator self-selection';
+  exception when sqlstate '42501' then null;
+  end;
+
+  -- Dual-role creator (creator + org editor) cannot self-select own application (42501)
+  perform set_config('request.jwt.claims', json_build_object('sub', v_dual_role_creator::text, 'role', 'authenticated')::text, true);
+  insert into public.campaign_applications (campaign_id, creator_id, pitch)
+  values (v_campaign_id, v_dual_role_creator, 'Dual role creator pitch with sufficient length for campaign.')
+  returning id into v_app_dual;
+  begin
+    v_app_res := public.transition_campaign_application_status(v_app_dual, 'selected', 'Dual role self select');
+    raise exception 'Expected 42501 for dual-role creator self-selection';
   exception when sqlstate '42501' then null;
   end;
 
@@ -281,9 +310,15 @@ begin
   exception when sqlstate '22023' then null;
   end;
 
-  -- Creator 2 submits deliverable, editor approves
+  -- Creator 2 submits deliverable v1, editor requests revision, creator 2 resubmits v2, editor approves v2
   perform set_config('request.jwt.claims', json_build_object('sub', v_creator_2::text, 'role', 'authenticated')::text, true);
-  v_sub_res := public.submit_deliverable_content(v_collab_id, 'Final Reel', 'https://example.com/reel', 'Ready');
+  v_sub_res := public.submit_deliverable_content(v_collab_id, 'Final Reel', 'https://example.com/reel_v1', 'Initial');
+
+  perform set_config('request.jwt.claims', json_build_object('sub', v_org_editor::text, 'role', 'authenticated')::text, true);
+  v_sub_res := public.review_deliverable_submission(v_sub_res.id, 'request_revision', 'Needs tweak');
+
+  perform set_config('request.jwt.claims', json_build_object('sub', v_creator_2::text, 'role', 'authenticated')::text, true);
+  v_sub_res := public.submit_deliverable_content(v_collab_id, 'Final Reel', 'https://example.com/reel_v2', 'Revised');
 
   perform set_config('request.jwt.claims', json_build_object('sub', v_org_editor::text, 'role', 'authenticated')::text, true);
   v_sub_res := public.review_deliverable_submission(v_sub_res.id, 'approve', 'Approved');
@@ -303,12 +338,14 @@ begin
     raise exception 'Expected completed status, got %', v_collab_res.status;
   end if;
 
-  select from_status::text, to_status::text into v_from_status, v_to_status
+  select count(*) into v_count
   from public.collaboration_status_history
   where collaboration_id = v_collab_id
-  order by created_at desc limit 1;
-  if v_from_status is distinct from 'approved' or v_to_status is distinct from 'completed' then
-    raise exception 'Expected approved -> completed history, got % -> %', v_from_status, v_to_status;
+    and from_status = 'approved'
+    and to_status = 'completed'
+    and changed_by = v_org_manager;
+  if v_count <> 1 then
+    raise exception 'Expected 1 approved -> completed history record by manager, got %', v_count;
   end if;
 
   -- Cannot complete already completed collaboration (22023)

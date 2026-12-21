@@ -560,14 +560,6 @@ class SupabaseCampaignDataSource {
 
     final appId = response['id'] as String;
 
-    await client.from('campaign_application_status_history').insert({
-      'application_id': appId,
-      'from_status': null,
-      'to_status': 'submitted',
-      'changed_by': creatorId,
-      'reason': 'Application submitted by creator',
-    });
-
     return getApplication(appId);
   }
 
