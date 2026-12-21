@@ -225,8 +225,50 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Step 3 of 3: Review & Submit'), findsOneWidget);
         expect(find.text('Submit for Review'), findsOneWidget);
+
+        // Invalid submission without deliverables shows validation error
+        await tester.tap(find.text('Submit for Review'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Title must be between 3 and 150 characters.'),
+          findsOneWidget,
+        );
       },
     );
+
+    testWidgets('CampaignCreationScreen adds deliverable and saves draft', (
+      tester,
+    ) async {
+      await tester.pumpWidget(buildTestWidget(const CampaignCreationScreen()));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byType(TextField).at(0),
+        'Monsoon Launch Campaign',
+      );
+      await tester.enterText(
+        find.byType(TextField).at(2),
+        'Create high-energy launch reels for our new collection.',
+      );
+
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Add Deliverable'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Add Deliverable'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Deliverables (1)'), findsOneWidget);
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Budget Min'),
+        '10000',
+      );
+      await tester.tap(find.text('Save Draft'));
+      await tester.pumpAndSettle();
+      expect(find.text('Campaign draft saved.'), findsOneWidget);
+    });
 
     testWidgets('BrandCampaignsScreen renders campaign listings and tabs', (
       tester,

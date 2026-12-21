@@ -174,6 +174,12 @@ class _CampaignCreationScreenState
     }
   }
 
+  void _markDirty() {
+    if (!_hasUnsavedChanges) {
+      setState(() => _hasUnsavedChanges = true);
+    }
+  }
+
   Future<bool> _persistDraft({bool showSuccess = true}) async {
     if (_isSaving) return false;
     final orgId = ref.read(sharedActiveOrganizationIdProvider);
@@ -300,6 +306,43 @@ class _CampaignCreationScreenState
 
   Future<void> _submitForReview() async {
     if (_isSubmitting || _isSaving) return;
+    final title = _titleController.text.trim();
+    final desc = _descriptionController.text.trim();
+    final slots = int.tryParse(_slotsController.text.trim());
+    final budgetMin = double.tryParse(_budgetMinController.text.trim());
+    final budgetMax = double.tryParse(_budgetMaxController.text.trim());
+    final barter = _barterDescController.text.trim();
+
+    String? error;
+    if (title.length < 3 || title.length > 150) {
+      error = 'Title must be between 3 and 150 characters.';
+    } else if (desc.length < 10 || desc.length > 5000) {
+      error = 'Description must be between 10 and 5000 characters.';
+    } else if (slots == null || slots < 1 || slots > 1000) {
+      error = 'Creator slots must be between 1 and 1000.';
+    } else if (_deliverables.isEmpty) {
+      error = 'Add at least one deliverable before submitting.';
+    } else if (_deliverables.any((d) => d.quantity < 1 || d.quantity > 50)) {
+      error = 'Deliverable quantity must be between 1 and 50.';
+    } else if (budgetMin != null &&
+        budgetMax != null &&
+        budgetMax < budgetMin) {
+      error = 'Maximum budget cannot be below minimum budget.';
+    } else if (_compensationType == CampaignCompensationType.paidAndBarter &&
+        (budgetMin == null || budgetMin <= 0 || barter.isEmpty)) {
+      error = 'Paid + Barter requires both minimum budget and barter details.';
+    } else if (_appDeadline != null &&
+        _contentDeadline != null &&
+        !_contentDeadline!.isAfter(_appDeadline!)) {
+      error = 'Content deadline must be after application deadline.';
+    }
+
+    if (error != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error)));
+      return;
+    }
+
     setState(() => _isSubmitting = true);
     try {
       final saved = await _persistDraft(showSuccess: false);
@@ -584,7 +627,7 @@ class _CampaignCreationScreenState
       children: [
         TextField(
           controller: _titleController,
-          onChanged: (_) => _hasUnsavedChanges = true,
+          onChanged: (_) => _markDirty(),
           decoration: const InputDecoration(labelText: 'Campaign Title *'),
         ),
         const SizedBox(height: AppSpacing.md),
@@ -819,7 +862,9 @@ class _CampaignCreationScreenState
                 ? 'Untitled Campaign'
                 : _titleController.text.trim(),
           ),
-          subtitle: Text(_descriptionController.text.trim()),
+          subtitle: Text(
+            '${_descriptionController.text.trim()}\nSlots: ${_slotsController.text} • City: ${_cityController.text.trim().isEmpty ? 'Any' : _cityController.text.trim()} • Min Followers: ${_minFollowersController.text.trim().isEmpty ? 'Any' : _minFollowersController.text.trim()}',
+          ),
           trailing: TextButton(
             onPressed: () => setState(() => _currentStage = 0),
             child: const Text('Edit Details'),
@@ -828,13 +873,31 @@ class _CampaignCreationScreenState
         const Divider(),
         ListTile(
           contentPadding: EdgeInsets.zero,
-          title: Text('Deliverables: ${_deliverables.length}'),
+          title: Text('Deliverables (${_deliverables.length})'),
           subtitle: Text(
-            'Compensation: ${_compensationType.label} • Slots: ${_slotsController.text}',
+            _deliverables.isEmpty
+                ? 'None added'
+                : _deliverables
+                      .map(
+                        (d) =>
+                            '${d.quantity}x ${d.platform} ${_formatFromDeliverable(d)}${_specsFromDeliverable(d).isNotEmpty ? ' (${_specsFromDeliverable(d)})' : ''}',
+                      )
+                      .join('\n'),
           ),
           trailing: TextButton(
             onPressed: () => setState(() => _currentStage = 1),
             child: const Text('Edit Deliverables'),
+          ),
+        ),
+        const Divider(),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text('Compensation: ${_compensationType.label}'),
+          subtitle: Text(
+            'Budget: INR ${_budgetMinController.text.trim().isEmpty ? '-' : _budgetMinController.text.trim()} to ${_budgetMaxController.text.trim().isEmpty ? '-' : _budgetMaxController.text.trim()}'
+            '${_barterDescController.text.trim().isNotEmpty ? ' • Barter: ${_barterDescController.text.trim()}' : ''}\n'
+            'Deadlines: App ${_appDeadline?.toIso8601String().split('T').first ?? 'Not set'} • Content ${_contentDeadline?.toIso8601String().split('T').first ?? 'Not set'}\n'
+            'Rights: Organic=${_usageRights.organicRepostingAllowed}, Paid=${_usageRights.paidUsageRequired}, Whitelisting=${_usageRights.whitelistingRequired}, Approval=${_usageRights.contentApprovalRequired}, Disclosure=${_usageRights.disclosureRequired}',
           ),
         ),
       ],
