@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:hashfame_mobile/features/workspace/domain/workspace.dart';
-import 'package:hashfame_mobile/features/workspace/presentation/create_workspace_form.dart';
-import 'package:hashfame_mobile/features/workspace/presentation/workspace_controller.dart';
+import 'package:ggs_mobile/features/workspace/domain/workspace.dart';
+import 'package:ggs_mobile/features/workspace/domain/workspace_repository.dart';
+import 'package:ggs_mobile/features/workspace/presentation/create_workspace_form.dart';
+import 'package:ggs_mobile/features/workspace/presentation/workspace_controller.dart';
 
-class FakeWorkspaceDataSource implements WorkspaceDataSource {
-  FakeWorkspaceDataSource({this.memberships = const []});
+class FakeWorkspaceRepository implements WorkspaceRepository {
+  FakeWorkspaceRepository({this.memberships = const []});
 
   List<WorkspaceMembership> memberships;
   String? lastCreatedName;
@@ -47,19 +48,19 @@ class FakeWorkspaceDataSource implements WorkspaceDataSource {
 
 void main() {
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
   });
 
   testWidgets('CreateWorkspaceForm validates and calls createOrganization', (
     tester,
   ) async {
-    final fake = FakeWorkspaceDataSource();
+    final fake = FakeWorkspaceRepository();
     String? createdId;
 
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          workspaceDataSourceProvider.overrideWithValue(fake),
+          workspaceRepositoryProvider.overrideWithValue(fake),
         ],
         child: MaterialApp(
           home: Scaffold(

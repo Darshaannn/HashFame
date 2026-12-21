@@ -93,14 +93,14 @@ class _CreateWorkspaceFormState extends ConsumerState<CreateWorkspaceForm> {
                   'Create $label Workspace',
                   style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                         fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
+                        color: AppColors.ink,
                       ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
                   'Set up your $label organization to manage campaigns, shortlists, and collaborations.',
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: AppColors.textSecondary,
+                        color: AppColors.inkSecondary,
                       ),
                 ),
                 const SizedBox(height: AppSpacing.lg),
