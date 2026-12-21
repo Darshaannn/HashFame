@@ -210,7 +210,7 @@ class GGAccountSwitcherMenu extends ConsumerWidget {
 
             // Switch Workspace (Brand & Agency)
             if (!isDemo &&
-                (role == ProfessionalRole.brand ||
+                (role == ProfessionalRole.brandMarketer ||
                     role == ProfessionalRole.agency))
               ListTile(
                 contentPadding: EdgeInsets.zero,

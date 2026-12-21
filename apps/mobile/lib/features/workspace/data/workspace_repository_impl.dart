@@ -14,7 +14,7 @@ class SupabaseWorkspaceRepository implements WorkspaceRepository {
     final rows = await client
         .from('organization_memberships')
         .select(
-          'organization_id, membership_role, organizations(id, name, type, website_domain)',
+          'organization_id, membership_role, organizations!inner(id, name, type, website_domain)',
         )
         .eq('user_id', accountId)
         .eq('membership_status', 'active')

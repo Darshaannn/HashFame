@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ggs_mobile/app/providers.dart';
 import 'package:ggs_mobile/core/config/app_config.dart';
 import 'package:ggs_mobile/features/account/domain/account.dart';
-import 'package:ggs_mobile/features/auth/domain/session_models.dart';
 import 'package:ggs_mobile/features/auth/presentation/session_controller.dart';
 import 'package:ggs_mobile/features/workspace/domain/workspace.dart';
 import 'package:ggs_mobile/features/workspace/domain/workspace_repository.dart';
@@ -59,21 +58,32 @@ class _FakeSessionController extends SessionController {
   SessionState build() => _initial;
 
   void signOutLocal() {
-    state = const SessionState(status: SessionStatus.signedOut);
+    state = const SessionState(SessionPhase.unauthenticated);
   }
 }
 
+const _testConfig = AppConfig(
+  environment: AppEnvironment.local,
+  name: 'Local',
+  supabaseUrl: 'https://example.supabase.co',
+  publishableKey: 'anon',
+  redirectUrl: 'ggs://auth',
+  supportUrl: 'https://example.com/support',
+);
+
 SessionState _authenticatedSession(String accountId) {
+  final now = DateTime.now();
   return SessionState(
-    status: SessionStatus.authenticated,
-    snapshot: SessionSnapshot(
-      account: Account(
+    SessionPhase.ready,
+    snapshot: AccountSnapshot(
+      Account(
         id: accountId,
-        email: '$accountId@example.com',
         displayName: 'Test User',
         accountState: AccountState.active,
-        primaryRoleLabel: ProfessionalRole.brand,
+        updatedAt: now,
+        primaryRoleLabel: ProfessionalRole.brandMarketer,
       ),
+      fetchedAt: now,
     ),
   );
 }
@@ -91,7 +101,13 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [workspaceRepositoryProvider.overrideWithValue(fake)],
+        overrides: [
+          configProvider.overrideWithValue(_testConfig),
+          sessionProvider.overrideWith(
+            () => _FakeSessionController(_authenticatedSession('user-1')),
+          ),
+          workspaceRepositoryProvider.overrideWithValue(fake),
+        ],
         child: MaterialApp(
           home: Scaffold(
             body: CreateWorkspaceForm(
@@ -112,7 +128,7 @@ void main() {
     expect(createdId, 'org-new-1');
   });
 
-  test('WorkspaceController loads, switches, persists, handles invalid saved ID, and clears on sign-out', () async {
+  test('WorkspaceController loads, switches, persists across containers, handles invalid saved ID, and clears on sign-out', () async {
     const m1 = WorkspaceMembership(
       organizationId: 'org-1',
       name: 'Org One',
@@ -134,19 +150,11 @@ void main() {
 
     final container = ProviderContainer(
       overrides: [
-        configProvider.overrideWithValue(
-          const AppConfig(
-            environment: AppEnvironment.local,
-            supabaseUrl: 'https://example.supabase.co',
-            supabaseAnonKey: 'anon',
-            authRedirectUrl: 'ggs://auth',
-          ),
-        ),
+        configProvider.overrideWithValue(_testConfig),
         sessionProvider.overrideWith(() => sessionCtrl),
         workspaceRepositoryProvider.overrideWithValue(fakeRepo),
       ],
     );
-    addTearDown(container.dispose);
 
     // Invalid saved ID falls back to first active membership
     final initial = await container.read(workspaceControllerProvider.future);
@@ -157,10 +165,37 @@ void main() {
         .read(workspaceControllerProvider.notifier)
         .selectWorkspace('org-2');
     expect(container.read(sharedActiveOrganizationIdProvider), 'org-2');
+    container.dispose();
+
+    // Recreate container and verify persisted selection is restored
+    final restoredContainer = ProviderContainer(
+      overrides: [
+        configProvider.overrideWithValue(_testConfig),
+        sessionProvider.overrideWith(
+          () => _FakeSessionController(_authenticatedSession('user-1')),
+        ),
+        workspaceRepositoryProvider.overrideWithValue(fakeRepo),
+      ],
+    );
+    addTearDown(restoredContainer.dispose);
+    final restored = await restoredContainer.read(
+      workspaceControllerProvider.future,
+    );
+    expect(restored.activeWorkspaceId, 'org-2');
 
     // Sign out clears workspace state
-    sessionCtrl.signOutLocal();
-    final afterSignOut = await container.read(
+    final signOutCtrl = _FakeSessionController(_authenticatedSession('user-1'));
+    final signOutContainer = ProviderContainer(
+      overrides: [
+        configProvider.overrideWithValue(_testConfig),
+        sessionProvider.overrideWith(() => signOutCtrl),
+        workspaceRepositoryProvider.overrideWithValue(fakeRepo),
+      ],
+    );
+    addTearDown(signOutContainer.dispose);
+    await signOutContainer.read(workspaceControllerProvider.future);
+    signOutCtrl.signOutLocal();
+    final afterSignOut = await signOutContainer.read(
       workspaceControllerProvider.future,
     );
     expect(afterSignOut.memberships, isEmpty);

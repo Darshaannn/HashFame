@@ -63,7 +63,10 @@ class _MyOutreachScreenState extends ConsumerState<MyOutreachScreen>
 
   @override
   Widget build(BuildContext context) {
-    ref.listen<String?>(sharedActiveOrganizationIdProvider, (_, __) {
+    ref.listen<String?>(sharedActiveOrganizationIdProvider, (_, _) {
+      if (mounted) {
+        setState(() => _requests = []);
+      }
       _loadRequests();
     });
     return Scaffold(
