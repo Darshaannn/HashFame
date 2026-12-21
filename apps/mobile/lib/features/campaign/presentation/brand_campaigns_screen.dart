@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/design_system/components.dart';
 import '../../../core/design_system/tokens.dart';
 import '../../../core/errors/app_failure.dart';
+import '../../account/domain/account.dart';
 import '../../auth/presentation/session_controller.dart';
 import '../../workspace/presentation/create_workspace_form.dart';
 import '../../workspace/presentation/workspace_switcher.dart';
@@ -18,7 +19,9 @@ class BrandCampaignsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final account = ref.watch(sessionProvider).snapshot?.account;
     final accountId = account?.id;
-    final orgType = account?.role.name == 'agency_manager' ? 'agency' : 'brand';
+    final orgType = account?.primaryRoleLabel == ProfessionalRole.agency
+        ? 'agency'
+        : 'brand';
     if (accountId == null) {
       return const Scaffold(
         body: Center(child: Text('Account context required')),
@@ -56,8 +59,7 @@ class BrandCampaignsScreen extends ConsumerWidget {
             onPressed: () {
               showModalBottomSheet<void>(
                 context: context,
-                builder: (_) =>
-                    const WorkspaceSwitcherSheet(defaultType: 'brand'),
+                builder: (_) => WorkspaceSwitcherSheet(defaultType: orgType),
               );
             },
           ),

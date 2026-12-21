@@ -10,6 +10,7 @@ import '../../../account/domain/account.dart';
 import '../../../account/presentation/account_controller.dart';
 import '../../../auth/presentation/session_controller.dart';
 import '../../../creator/presentation/profile/creator_profile_controller.dart';
+import '../../../workspace/presentation/workspace_switcher.dart';
 import 'unified_profile_widgets.dart';
 
 /// Consistent top-right account avatar button for Brand, Creator, and Agency Home screens.
@@ -206,6 +207,44 @@ class GGAccountSwitcherMenu extends ConsumerWidget {
               ),
               const Divider(height: 16, color: AppColors.borderGray),
             ],
+
+            // Switch Workspace (Brand & Agency)
+            if (!isDemo &&
+                (role == ProfessionalRole.brand ||
+                    role == ProfessionalRole.agency))
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(
+                  Icons.business_outlined,
+                  color: AppColors.black,
+                ),
+                title: const Text(
+                  'Switch Workspace',
+                  style: TextStyle(
+                    fontFamily: AppTypography.hindFont,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: const Text(
+                  'Select or create an organization workspace',
+                  style: TextStyle(
+                    fontFamily: AppTypography.hindFont,
+                    fontSize: 12,
+                    color: AppColors.secondaryGray,
+                  ),
+                ),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  showModalBottomSheet<void>(
+                    context: context,
+                    builder: (_) => WorkspaceSwitcherSheet(
+                      defaultType: role == ProfessionalRole.agency
+                          ? 'agency'
+                          : 'brand',
+                    ),
+                  );
+                },
+              ),
 
             // Switch Account (Real Supabase OTP flow)
             if (!isDemo)

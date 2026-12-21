@@ -250,11 +250,13 @@ class SupabaseShortlistDataSource {
   Future<Map<String, List<String>>> getSavedCreatorMemberships({
     String? organizationId,
   }) async {
-    final rows =
-        await client
-                .from('shortlist_members')
-                .select('creator_id, shortlist_id')
-            as List;
+    var query = client
+        .from('shortlist_members')
+        .select('creator_id, shortlist_id, shortlists!inner(organization_id)');
+    if (organizationId != null) {
+      query = query.eq('shortlists.organization_id', organizationId);
+    }
+    final rows = await query as List;
 
     final map = <String, List<String>>{};
     for (final r in rows) {

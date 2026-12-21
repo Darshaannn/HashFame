@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/providers.dart';
 import '../../../core/design_system/tokens.dart';
 import '../../auth/presentation/session_controller.dart';
+import '../../workspace/presentation/workspace_controller.dart';
 import '../domain/contact_models.dart';
 
 class MyOutreachScreen extends ConsumerStatefulWidget {
@@ -38,7 +39,16 @@ class _MyOutreachScreenState extends ConsumerState<MyOutreachScreen>
     try {
       final session = ref.read(sessionProvider);
       final repo = ref.read(contactOutreachRepositoryProvider);
-      final userId = session.snapshot?.account.id ?? 'demo_brand_user_id';
+      final userId = session.snapshot?.account.id;
+      if (userId == null) {
+        if (mounted) {
+          setState(() {
+            _requests = [];
+            _loading = false;
+          });
+        }
+        return;
+      }
       final requests = await repo.listSentOutreach(userId: userId);
       if (mounted) {
         setState(() {
@@ -53,6 +63,9 @@ class _MyOutreachScreenState extends ConsumerState<MyOutreachScreen>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<String?>(sharedActiveOrganizationIdProvider, (_, __) {
+      _loadRequests();
+    });
     return Scaffold(
       appBar: AppBar(
         title: const Text(
