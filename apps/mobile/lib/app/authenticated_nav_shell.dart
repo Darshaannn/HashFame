@@ -19,6 +19,8 @@ class AuthenticatedNavShell extends ConsumerStatefulWidget {
 
 class _AuthenticatedNavShellState extends ConsumerState<AuthenticatedNavShell> {
   final Set<int> _visitedBranches = {0};
+  String? _lastAccountId;
+  ProfessionalRole? _lastRole;
 
   String _defaultLocation(ProfessionalRole? role, int index) {
     if (role == ProfessionalRole.creator) {
@@ -57,7 +59,16 @@ class _AuthenticatedNavShellState extends ConsumerState<AuthenticatedNavShell> {
 
   @override
   Widget build(BuildContext context) {
-    final role = ref.watch(sessionProvider).snapshot?.account.primaryRoleLabel;
+    final account = ref.watch(sessionProvider).snapshot?.account;
+    final accountId = account?.id;
+    final role = account?.primaryRoleLabel;
+    if (accountId != _lastAccountId || role != _lastRole) {
+      _lastAccountId = accountId;
+      _lastRole = role;
+      _visitedBranches
+        ..clear()
+        ..add(0);
+    }
     final isCreator = role == ProfessionalRole.creator;
 
     final destinations = isCreator

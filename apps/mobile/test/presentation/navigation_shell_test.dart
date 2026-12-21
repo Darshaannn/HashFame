@@ -183,4 +183,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('dest:/profile'), findsOneWidget);
   });
+
+  testWidgets(
+    'Agency navigates to all 5 agency defaults with 1 NavigationBar',
+    (tester) async {
+      final router = _buildRoleRouter('/home/agency');
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sessionProvider.overrideWith(
+              () =>
+                  _FakeSessionController(_sessionFor(ProfessionalRole.agency)),
+            ),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.text('dest:/home/agency'), findsOneWidget);
+
+      await tester.tap(find.text('Discover'));
+      await tester.pumpAndSettle();
+      expect(find.text('dest:/discover'), findsOneWidget);
+
+      await tester.tap(find.text('Campaigns'));
+      await tester.pumpAndSettle();
+      expect(find.text('dest:/campaigns'), findsOneWidget);
+
+      await tester.tap(find.text('Inbox'));
+      await tester.pumpAndSettle();
+      expect(find.text('dest:/outreach'), findsOneWidget);
+
+      await tester.tap(find.text('Workspace'));
+      await tester.pumpAndSettle();
+      expect(find.text('dest:/profile'), findsOneWidget);
+    },
+  );
 }
