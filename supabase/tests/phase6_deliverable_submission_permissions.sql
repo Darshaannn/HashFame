@@ -97,8 +97,8 @@ declare
   v_submission_id_v2 uuid;
   v_count int;
   v_rows int;
-  v_status text;
-  v_result jsonb;
+  v_status public.deliverable_submission_status;
+  v_result public.deliverable_submissions;
   v_original_content_link text;
   v_creator_notes text;
   -- Second creator in Org B for cross-org tests
@@ -111,6 +111,19 @@ declare
   -- Separate campaign/collab for Org B
   v_campaign_b_id uuid;
   v_application_b_id uuid;
+  -- Dedicated fixtures for dual-role, blocked creator, completed, and cancelled tests
+  v_application_dual_id uuid;
+  v_collab_dual_id uuid;
+  v_application_blocked_id uuid;
+  v_collab_blocked_id uuid;
+  v_campaign_completed_id uuid;
+  v_application_completed_id uuid;
+  v_collab_completed_id uuid;
+  v_completed_sub_id uuid;
+  v_campaign_cancelled_id uuid;
+  v_application_cancelled_id uuid;
+  v_collab_cancelled_id uuid;
+  v_cancelled_sub_id uuid;
 begin
   -- Seed ALL auth.users (privileged, before role switch)
   insert into auth.users (id, email)
@@ -177,8 +190,8 @@ begin
   returning id into v_campaign_id;
 
   -- Application for Creator A (privileged)
-  insert into public.campaign_applications (id, campaign_id, creator_id, status)
-  values (gen_random_uuid(), v_campaign_id, v_creator_id, 'selected')
+  insert into public.campaign_applications (id, campaign_id, creator_id, pitch, status)
+  values (gen_random_uuid(), v_campaign_id, v_creator_id, 'Excited to collaborate on this campaign with engaging video content.', 'selected')
   returning id into v_application_id;
 
   -- Collaboration A for Creator A (privileged)
@@ -192,14 +205,66 @@ begin
   returning id into v_campaign_b_id;
 
   -- Application for Creator B (privileged)
-  insert into public.campaign_applications (id, campaign_id, creator_id, status)
-  values (gen_random_uuid(), v_campaign_b_id, v_creator_b_id, 'selected')
+  insert into public.campaign_applications (id, campaign_id, creator_id, pitch, status)
+  values (gen_random_uuid(), v_campaign_b_id, v_creator_b_id, 'Looking forward to producing high-quality deliverables for Org B.', 'selected')
   returning id into v_application_b_id;
 
   -- Collaboration B for Creator B in Org B (privileged)
   insert into public.collaborations (id, organization_id, campaign_id, application_id, creator_id, status)
   values (gen_random_uuid(), v_org_b_id, v_campaign_b_id, v_application_b_id, v_creator_b_id, 'active')
   returning id into v_collab_b_id;
+
+  -- Dual-role creator application & collaboration (privileged)
+  insert into public.campaign_applications (id, campaign_id, creator_id, pitch, status)
+  values (gen_random_uuid(), v_campaign_id, v_dual_role_creator_id, 'Dual-role creator pitch with sufficient length for validation.', 'selected')
+  returning id into v_application_dual_id;
+
+  insert into public.collaborations (id, organization_id, campaign_id, application_id, creator_id, status)
+  values (gen_random_uuid(), v_org_a_id, v_campaign_id, v_application_dual_id, v_dual_role_creator_id, 'active')
+  returning id into v_collab_dual_id;
+
+  -- Blocked creator application & collaboration (privileged)
+  insert into public.campaign_applications (id, campaign_id, creator_id, pitch, status)
+  values (gen_random_uuid(), v_campaign_id, v_blocked_creator_id, 'Blocked creator pitch with sufficient length for validation.', 'selected')
+  returning id into v_application_blocked_id;
+
+  insert into public.collaborations (id, organization_id, campaign_id, application_id, creator_id, status)
+  values (gen_random_uuid(), v_org_a_id, v_campaign_id, v_application_blocked_id, v_blocked_creator_id, 'active')
+  returning id into v_collab_blocked_id;
+
+  -- Completed collaboration scenario (privileged, unreviewed submission + completed status)
+  insert into public.campaigns (id, title, organization_id, created_by, description, budget_min, budget_max, content_deadline)
+  values (gen_random_uuid(), 'Completed Campaign', v_org_a_id, v_org_owner, 'Completed campaign description', 100, 200, now() + interval '30 days')
+  returning id into v_campaign_completed_id;
+
+  insert into public.campaign_applications (id, campaign_id, creator_id, pitch, status)
+  values (gen_random_uuid(), v_campaign_completed_id, v_creator_id, 'Pitch for completed collaboration scenario with valid length.', 'selected')
+  returning id into v_application_completed_id;
+
+  insert into public.collaborations (id, organization_id, campaign_id, application_id, creator_id, status, completed_at)
+  values (gen_random_uuid(), v_org_a_id, v_campaign_completed_id, v_application_completed_id, v_creator_id, 'completed', now())
+  returning id into v_collab_completed_id;
+
+  insert into public.deliverable_submissions (collaboration_id, deliverable_title, content_link, creator_notes, status, version, submitted_at)
+  values (v_collab_completed_id, 'Completed Video', 'https://example.com/completed', 'For completion test', 'submitted', 1, now())
+  returning id into v_completed_sub_id;
+
+  -- Cancelled collaboration scenario (privileged, unreviewed submission + cancelled status)
+  insert into public.campaigns (id, title, organization_id, created_by, description, budget_min, budget_max, content_deadline)
+  values (gen_random_uuid(), 'Cancelled Campaign', v_org_a_id, v_org_owner, 'Cancelled campaign description', 100, 200, now() + interval '30 days')
+  returning id into v_campaign_cancelled_id;
+
+  insert into public.campaign_applications (id, campaign_id, creator_id, pitch, status)
+  values (gen_random_uuid(), v_campaign_cancelled_id, v_creator_id, 'Pitch for cancelled collaboration scenario with valid length.', 'selected')
+  returning id into v_application_cancelled_id;
+
+  insert into public.collaborations (id, organization_id, campaign_id, application_id, creator_id, status, cancelled_at, cancellation_reason)
+  values (gen_random_uuid(), v_org_a_id, v_campaign_cancelled_id, v_application_cancelled_id, v_creator_id, 'cancelled', now(), 'Test cancellation')
+  returning id into v_collab_cancelled_id;
+
+  insert into public.deliverable_submissions (collaboration_id, deliverable_title, content_link, creator_notes, status, version, submitted_at)
+  values (v_collab_cancelled_id, 'Cancelled Video', 'https://example.com/cancelled', 'For cancellation test', 'submitted', 1, now())
+  returning id into v_cancelled_sub_id;
 
   -- Switch to authenticated role
   execute 'set local role authenticated';
@@ -212,9 +277,12 @@ begin
     p_content_link := 'https://example.com/video1',
     p_creator_notes := 'Initial submission'
   );
-  v_submission_id := v_result->>'id';
-  v_creator_notes := v_result->>'creator_notes';
-  v_original_content_link := v_result->>'content_link';
+  v_submission_id := v_result.id;
+  if v_submission_id is null then
+    raise exception 'Expected non-null submission id';
+  end if;
+  v_creator_notes := v_result.creator_notes;
+  v_original_content_link := v_result.content_link;
 
   -- B) Direct INSERT by creator is denied (SQLSTATE 42501 - no privilege)
   perform set_config('request.jwt.claims', json_build_object('sub', v_creator_id::text, 'role', 'authenticated')::text, true);
@@ -276,7 +344,10 @@ begin
     p_content_link := 'https://example.com/video1_v2',
     p_creator_notes := 'Revised version'
   );
-  v_submission_id := v_result->>'id';
+  v_submission_id := v_result.id;
+  if v_submission_id is null then
+    raise exception 'Expected non-null submission id';
+  end if;
 
   perform set_config('request.jwt.claims', json_build_object('sub', v_org_manager::text, 'role', 'authenticated')::text, true);
   v_result := public.review_deliverable_submission(
@@ -297,7 +368,10 @@ begin
     p_content_link := 'https://example.com/video1_v3',
     p_creator_notes := 'Second revision'
   );
-  v_submission_id := v_result->>'id';
+  v_submission_id := v_result.id;
+  if v_submission_id is null then
+    raise exception 'Expected non-null submission id';
+  end if;
 
   perform set_config('request.jwt.claims', json_build_object('sub', v_org_editor::text, 'role', 'authenticated')::text, true);
   v_result := public.review_deliverable_submission(
@@ -318,7 +392,10 @@ begin
     p_content_link := 'https://example.com/video1_v4',
     p_creator_notes := 'Third revision'
   );
-  v_submission_id := v_result->>'id';
+  v_submission_id := v_result.id;
+  if v_submission_id is null then
+    raise exception 'Expected non-null submission id';
+  end if;
 
   perform set_config('request.jwt.claims', json_build_object('sub', v_org_viewer::text, 'role', 'authenticated')::text, true);
   begin
@@ -368,8 +445,10 @@ begin
     null;
   end;
 
+  -- Verify via authorized observer
+  perform set_config('request.jwt.claims', json_build_object('sub', v_org_owner::text, 'role', 'authenticated')::text, true);
   select status into v_status from public.deliverable_submissions where id = v_submission_id;
-  if v_status is distinct from 'submitted' then
+  if not found or v_status is distinct from 'submitted' then
     raise exception 'Expected submitted status after denied other-org review, got %', v_status;
   end if;
 
@@ -381,7 +460,10 @@ begin
     p_content_link := 'https://example.com/video1_v5',
     p_creator_notes := 'Another revision'
   );
-  v_submission_id := v_result->>'id';
+  v_submission_id := v_result.id;
+  if v_submission_id is null then
+    raise exception 'Expected non-null submission id';
+  end if;
 
   -- Same creator attempts to review (self-review prevention)
   begin
@@ -401,15 +483,18 @@ begin
   end if;
 
   -- L) Dual-role creator (creator + org editor) CANNOT self-review
-  -- Create a collaboration where the creator is also an editor in the org
+  -- Submit using collaboration assigned specifically to the dual-role creator
   perform set_config('request.jwt.claims', json_build_object('sub', v_dual_role_creator_id::text, 'role', 'authenticated')::text, true);
   v_result := public.submit_deliverable_content(
-    p_collaboration_id := v_collab_id,
+    p_collaboration_id := v_collab_dual_id,
     p_deliverable_title := 'Dual Role Video',
     p_content_link := 'https://example.com/dual_role',
     p_creator_notes := 'Dual role submission'
   );
-  v_submission_id := v_result->>'id';
+  v_submission_id := v_result.id;
+  if v_submission_id is null then
+    raise exception 'Expected non-null submission id';
+  end if;
 
   -- Same dual-role creator attempts to review (self-review prevention applies despite editor role)
   begin
@@ -442,11 +527,11 @@ begin
     null;
   end;
 
-  -- N) Blocked creator cannot submit (dedicated pre-created blocked identity)
+  -- N) Blocked creator cannot submit (dedicated pre-created blocked identity assigned to v_collab_blocked_id)
   perform set_config('request.jwt.claims', json_build_object('sub', v_blocked_creator_id::text, 'role', 'authenticated')::text, true);
   begin
     v_result := public.submit_deliverable_content(
-      p_collaboration_id := v_collab_id,
+      p_collaboration_id := v_collab_blocked_id,
       p_deliverable_title := 'Blocked Video',
       p_content_link := 'https://example.com/blocked',
       p_creator_notes := 'Blocked submission'
@@ -465,7 +550,10 @@ begin
     p_content_link := 'https://example.com/blocked_review',
     p_creator_notes := 'Test blocked reviewer'
   );
-  v_submission_id := v_result->>'id';
+  v_submission_id := v_result.id;
+  if v_submission_id is null then
+    raise exception 'Expected non-null submission id';
+  end if;
 
   -- Now test blocked reviewer
   perform set_config('request.jwt.claims', json_build_object('sub', v_blocked_reviewer_id::text, 'role', 'authenticated')::text, true);
@@ -480,8 +568,10 @@ begin
     null;
   end;
 
+  -- Verify via authorized observer
+  perform set_config('request.jwt.claims', json_build_object('sub', v_org_owner::text, 'role', 'authenticated')::text, true);
   select status into v_status from public.deliverable_submissions where id = v_submission_id;
-  if v_status is distinct from 'submitted' then
+  if not found or v_status is distinct from 'submitted' then
     raise exception 'Expected submitted status after blocked reviewer rejection, got %', v_status;
   end if;
 
@@ -493,7 +583,10 @@ begin
     p_content_link := 'https://example.com/video1_v6',
     p_creator_notes := 'Final version'
   );
-  v_submission_id := v_result->>'id';
+  v_submission_id := v_result.id;
+  if v_submission_id is null then
+    raise exception 'Expected non-null submission id';
+  end if;
 
   perform set_config('request.jwt.claims', json_build_object('sub', v_org_owner::text, 'role', 'authenticated')::text, true);
   v_result := public.review_deliverable_submission(
@@ -526,7 +619,10 @@ begin
     p_content_link := 'https://example.com/superseded_v1',
     p_creator_notes := 'First version'
   );
-  v_submission_id := v_result->>'id';
+  v_submission_id := v_result.id;
+  if v_submission_id is null then
+    raise exception 'Expected non-null submission id';
+  end if;
 
   -- Submit second version (supersedes first)
   v_result := public.submit_deliverable_content(
@@ -535,7 +631,10 @@ begin
     p_content_link := 'https://example.com/superseded_v2',
     p_creator_notes := 'Second version supersedes first'
   );
-  v_submission_id_v2 := v_result->>'id';
+  v_submission_id_v2 := v_result.id;
+  if v_submission_id_v2 is null then
+    raise exception 'Expected non-null submission id (v2)';
+  end if;
 
   -- Try to review the old version (v1) which is now superseded, as authorized reviewer
   perform set_config('request.jwt.claims', json_build_object('sub', v_org_owner::text, 'role', 'authenticated')::text, true);
@@ -550,86 +649,30 @@ begin
     null;
   end;
 
-  -- R) No review of completed collaboration
-  -- Create new collaboration, submit, approve, complete, then try to review
-  declare
-    v_completed_collab_id uuid;
-    v_completed_sub_id uuid;
+  -- R) No review of completed collaboration (targets unreviewed submission)
+  perform set_config('request.jwt.claims', json_build_object('sub', v_org_owner::text, 'role', 'authenticated')::text, true);
   begin
-    insert into public.collaborations (id, organization_id, campaign_id, application_id, creator_id, status)
-    values (gen_random_uuid(), v_org_a_id, v_campaign_id, v_application_id, v_creator_id, 'active')
-    returning id into v_completed_collab_id;
-
-    perform set_config('request.jwt.claims', json_build_object('sub', v_creator_id::text, 'role', 'authenticated')::text, true);
-    v_result := public.submit_deliverable_content(
-      p_collaboration_id := v_completed_collab_id,
-      p_deliverable_title := 'Completed Video',
-      p_content_link := 'https://example.com/completed',
-      p_creator_notes := 'For completion test'
-    );
-    v_completed_sub_id := v_result->>'id';
-
-    perform set_config('request.jwt.claims', json_build_object('sub', v_org_owner::text, 'role', 'authenticated')::text, true);
     v_result := public.review_deliverable_submission(
       p_submission_id := v_completed_sub_id,
-      p_action := 'approve',
-      p_feedback := 'Approved for completion'
+      p_action := 'request_revision',
+      p_feedback := 'Post-completion review'
     );
-
-    -- Complete the collaboration via RPC (requires org member)
-    perform public.complete_collaboration(v_completed_collab_id, 'All deliverables approved');
-
-    -- Try to review after completion as authorized reviewer
-    begin
-      v_result := public.review_deliverable_submission(
-        p_submission_id := v_completed_sub_id,
-        p_action := 'request_revision',
-        p_feedback := 'Post-completion review'
-      );
-      raise exception 'Expected exception when reviewing completed collaboration';
-    exception when sqlstate '22023' then
-      null;
-    end;
+    raise exception 'Expected exception when reviewing completed collaboration';
+  exception when sqlstate '22023' then
+    null;
   end;
 
-  -- S) No review of cancelled collaboration
-  declare
-    v_cancelled_collab_id uuid;
-    v_cancelled_sub_id uuid;
+  -- S) No review of cancelled collaboration (targets unreviewed submission)
+  perform set_config('request.jwt.claims', json_build_object('sub', v_org_owner::text, 'role', 'authenticated')::text, true);
   begin
-    -- Cancel requires org member; create a fresh collaboration
-    insert into public.collaborations (id, organization_id, campaign_id, application_id, creator_id, status)
-    values (gen_random_uuid(), v_org_a_id, v_campaign_id, v_application_id, v_creator_id, 'active')
-    returning id into v_cancelled_collab_id;
-
-    perform set_config('request.jwt.claims', json_build_object('sub', v_creator_id::text, 'role', 'authenticated')::text, true);
-    v_result := public.submit_deliverable_content(
-      p_collaboration_id := v_cancelled_collab_id,
-      p_deliverable_title := 'Cancelled Video',
-      p_content_link := 'https://example.com/cancelled',
-      p_creator_notes := 'For cancellation test'
+    v_result := public.review_deliverable_submission(
+      p_submission_id := v_cancelled_sub_id,
+      p_action := 'approve',
+      p_feedback := 'Post-cancellation review'
     );
-    v_cancelled_sub_id := v_result->>'id';
-
-    -- Cancel the collaboration directly (org owner)
-    perform set_config('request.jwt.claims', json_build_object('sub', v_org_owner::text, 'role', 'authenticated')::text, true);
-    update public.collaborations
-    set status = 'cancelled',
-        cancelled_at = now(),
-        cancellation_reason = 'Test cancellation'
-    where id = v_cancelled_collab_id;
-
-    -- Try to review after cancellation as authorized reviewer
-    begin
-      v_result := public.review_deliverable_submission(
-        p_submission_id := v_cancelled_sub_id,
-        p_action := 'approve',
-        p_feedback := 'Post-cancellation review'
-      );
-      raise exception 'Expected exception when reviewing cancelled collaboration';
-    exception when sqlstate '22023' then
-      null;
-    end;
+    raise exception 'Expected exception when reviewing cancelled collaboration';
+  exception when sqlstate '22023' then
+    null;
   end;
 
   -- T) Reviewer CANNOT modify creator-submitted content via direct UPDATE (SQLSTATE 42501)
@@ -649,7 +692,8 @@ begin
     raise exception 'Reviewer direct UPDATE should not persist content change';
   end if;
 
-  -- U) Collaboration_id cannot be reassigned - trigger raises 22023
+  -- U) Collaboration_id cannot be reassigned - trigger raises 22023 under privileged context
+  execute 'reset role';
   begin
     update public.deliverable_submissions
     set collaboration_id = v_collab_b_id
@@ -658,6 +702,7 @@ begin
   exception when sqlstate '22023' then
     null;
   end;
+  execute 'set local role authenticated';
 
   -- V) Read access preserved for all participants
   perform set_config('request.jwt.claims', json_build_object('sub', v_creator_id::text, 'role', 'authenticated')::text, true);
