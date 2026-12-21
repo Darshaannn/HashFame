@@ -201,6 +201,15 @@ class _CampaignCreationScreenState
       );
       return false;
     }
+    final slots = int.tryParse(_slotsController.text.trim());
+    if (slots == null || slots < 1 || slots > 1000) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Creator slots must be between 1 and 1000.'),
+        ),
+      );
+      return false;
+    }
     final budgetMin = double.tryParse(_budgetMinController.text.trim());
     final budgetMax = double.tryParse(_budgetMaxController.text.trim());
     final barterDesc = _barterDescController.text.trim();
@@ -226,10 +235,6 @@ class _CampaignCreationScreenState
     setState(() => _isSaving = true);
     try {
       final repo = ref.read(campaignRepositoryProvider);
-      final slots = (int.tryParse(_slotsController.text.trim()) ?? 1).clamp(
-        1,
-        50,
-      );
       final minFollowers = int.tryParse(_minFollowersController.text.trim());
 
       if (_savedCampaignId == null) {

@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ggs_mobile/core/config/app_config.dart';
+import 'package:ggs_mobile/core/design_system/components.dart';
 import 'package:ggs_mobile/features/workspace/domain/workspace.dart';
 import 'package:ggs_mobile/features/workspace/domain/workspace_repository.dart';
 import 'package:ggs_mobile/features/workspace/presentation/workspace_controller.dart';
@@ -317,6 +318,8 @@ void main() {
 
         final updated = await campaignRepo.getCampaign(draft.id);
         expect(updated.status, CampaignStatus.pendingReview);
+        expect(updated.creatorSlots, 100);
+        expect(updated.deliverables.length, 2);
       },
     );
 
