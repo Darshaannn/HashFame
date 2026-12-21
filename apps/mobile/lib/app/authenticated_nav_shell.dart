@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/design_system/tokens.dart';
-import '../../account/domain/account.dart';
-import '../../auth/presentation/session_controller.dart';
+import '../core/design_system/tokens.dart';
+import '../features/account/domain/account.dart';
+import '../features/auth/presentation/session_controller.dart';
 
 /// Persistent 5-tab bottom navigation shell for authenticated screens.
 class AuthenticatedNavShell extends ConsumerWidget {
