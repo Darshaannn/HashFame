@@ -59,13 +59,11 @@ String? routeRedirect(
   bool galleryAllowed = false,
   bool emailFlow = false,
 }) {
+  final allowAuth = path == '/auth' && (emailFlow || selectedRole != null);
+  final guestPage = ['/welcome', '/roles'].contains(path) || allowAuth;
   final destination = switch (session.phase) {
     SessionPhase.loading => '/startup',
-    SessionPhase.unauthenticated =>
-      ['/welcome', '/roles'].contains(path) ||
-              (path == '/auth' && (emailFlow || selectedRole != null))
-          ? path
-          : '/welcome',
+    SessionPhase.unauthenticated => guestPage ? path : '/welcome',
     SessionPhase.onboarding => '/onboarding',
     SessionPhase.restricted || SessionPhase.error => '/status',
     SessionPhase.ready =>
@@ -148,9 +146,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/auth',
         name: 'auth',
-        builder: (_, state) => AuthScreen(
-          create: state.uri.queryParameters['mode'] == 'create',
-        ),
+        builder: (_, state) {
+          final create = state.uri.queryParameters['mode'] == 'create';
+          return AuthScreen(create: create);
+        },
       ),
       GoRoute(
         path: '/onboarding',
