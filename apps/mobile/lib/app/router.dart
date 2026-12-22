@@ -7,12 +7,16 @@ import 'authenticated_nav_shell.dart';
 import 'navigation_history.dart';
 import '../core/design_system/gallery_screen.dart';
 import '../features/account/domain/account.dart';
+import '../features/account/presentation/account_controller.dart';
 import '../features/account/presentation/account_screens.dart';
 import '../features/activity/presentation/activity_screen.dart';
 import '../features/agency/presentation/agency_screens.dart';
 import '../features/agency/presentation/agency_talent_screen.dart';
 import '../features/agency/presentation/edit_agency_profile_screen.dart';
+import '../features/auth/presentation/auth_controller.dart';
 import '../features/auth/presentation/auth_screens.dart';
+import '../features/creator/presentation/profile/creator_profile_controller.dart';
+import '../features/workspace/presentation/workspace_controller.dart';
 import '../features/auth/presentation/session_controller.dart';
 import '../features/brand/presentation/brand_screens.dart';
 import '../features/brand/presentation/edit_brand_profile_screen.dart';
@@ -44,6 +48,8 @@ import '../features/contact/presentation/my_outreach_screen.dart';
 import '../features/contact/presentation/outreach_chat_screen.dart';
 import 'providers.dart';
 
+const emailModes = {'create', 'login'};
+
 String homePath(ProfessionalRole role) => '/home/${role.wire}';
 
 String? routeRedirect(
@@ -51,12 +57,13 @@ String? routeRedirect(
   String path, {
   ProfessionalRole? selectedRole,
   bool galleryAllowed = false,
+  bool emailFlow = false,
 }) {
   final destination = switch (session.phase) {
     SessionPhase.loading => '/startup',
     SessionPhase.unauthenticated =>
       ['/welcome', '/roles'].contains(path) ||
-              (path == '/auth' && selectedRole != null)
+              (path == '/auth' && (emailFlow || selectedRole != null))
           ? path
           : '/welcome',
     SessionPhase.onboarding => '/onboarding',
@@ -103,6 +110,14 @@ final routerProvider = Provider<GoRouter>((ref) {
     if (next.phase == SessionPhase.unauthenticated ||
         previous?.snapshot?.account.id != next.snapshot?.account.id) {
       NavigationHistoryManager.instance.clear();
+      if (previous?.snapshot != null) {
+        ref.invalidate(settingsProvider);
+        ref.invalidate(currentCreatorProfileProvider);
+        ref.invalidate(workspaceControllerProvider);
+      }
+      if (next.phase == SessionPhase.unauthenticated) {
+        ref.invalidate(authFormProvider);
+      }
     }
     refresh.refresh();
   });
@@ -114,6 +129,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ref.read(sessionProvider),
       state.uri.path,
       selectedRole: ref.read(selectedRoleProvider),
+      emailFlow: emailModes.contains(state.uri.queryParameters['mode']),
       galleryAllowed:
           ref.read(configProvider).environment != AppEnvironment.production,
     ),
@@ -132,7 +148,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/auth',
         name: 'auth',
-        builder: (_, state) => const AuthScreen(),
+        builder: (_, state) => AuthScreen(
+          create: state.uri.queryParameters['mode'] == 'create',
+        ),
       ),
       GoRoute(
         path: '/onboarding',

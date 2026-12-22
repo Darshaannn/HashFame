@@ -346,8 +346,7 @@ class GGAccountSwitcherMenu extends ConsumerWidget {
                 ),
               ),
               onTap: () {
-                Navigator.of(context).pop();
-                GGSignOutDialog.show(context, ref);
+                GGSignOutDialog.show(context, ref, closeMenu: true);
               },
             ),
           ],
@@ -454,12 +453,9 @@ class GGAccountSwitcherMenu extends ConsumerWidget {
     );
 
     if (confirmed == true && context.mounted) {
+      final actions = ref.read(accountActionProvider.notifier);
       Navigator.of(context).pop();
-      ref.read(selectedRoleProvider.notifier).clear();
-      await ref.read(accountActionProvider.notifier).logout();
-      if (context.mounted) {
-        context.go('/welcome');
-      }
+      await actions.logout();
     }
   }
 }

@@ -6,6 +6,7 @@ import '../../../app/providers.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/telemetry/analytics_service.dart';
 import '../../account/domain/account.dart';
+import '../../workspace/presentation/workspace_controller.dart';
 import '../domain/auth_repository.dart';
 
 enum SessionPhase {
@@ -46,11 +47,13 @@ class SelectedRole extends Notifier<ProfessionalRole?> {
 class SessionController extends Notifier<SessionState> {
   int _generation = 0;
   Future<void>? _pending;
+  bool _loggingOut = false;
   @override
   SessionState build() {
     final auth = ref.read(authRepositoryProvider);
     final subscription = auth.events.listen(
       (event) {
+        if (_loggingOut) return;
         if (event == SessionEvent.signedOut || event == SessionEvent.invalid) {
           unawaited(
             _signedOut(
@@ -75,7 +78,7 @@ class SessionController extends Notifier<SessionState> {
   Future<void> _restore() async {
     try {
       await ref.read(authRepositoryProvider).restore();
-      await refresh();
+      if (ref.mounted && !_loggingOut) await refresh();
     } catch (error) {
       if (ref.mounted) await _signedOut(mapFailure(error));
     }
@@ -83,15 +86,33 @@ class SessionController extends Notifier<SessionState> {
 
   Future<void> _signedOut(AppFailure? failure) async {
     _generation++;
+    _pending = null;
+    final previousId = state.snapshot?.account.id;
+    ref.read(selectedRoleProvider.notifier).clear();
     state = SessionState(SessionPhase.unauthenticated, failure: failure);
-    await ref.read(accountRepositoryProvider).clearCache();
+    final accounts = ref.read(accountRepositoryProvider);
+    await Future.wait([
+      accounts.clearCache(),
+      if (previousId != null && ref.exists(configProvider))
+        WorkspaceController.forgetSelection(ref, previousId),
+    ]);
   }
 
-  Future<void> refresh() =>
-      _pending ??= _refresh().whenComplete(() => _pending = null);
+  Future<void> refresh() {
+    if (_loggingOut) return Future.value();
+    final pending = _pending;
+    if (pending != null) return pending;
+    final next = _refresh();
+    _pending = next;
+    return next.whenComplete(() {
+      if (identical(_pending, next)) _pending = null;
+    });
+  }
+
   Future<void> _refresh() async {
     final auth = ref.read(authRepositoryProvider);
-    if (auth.userId == null) {
+    final userId = auth.userId;
+    if (userId == null) {
       await _signedOut(null);
       return;
     }
@@ -101,6 +122,7 @@ class SessionController extends Notifier<SessionState> {
           .read(analyticsProvider)
           .trace('account_load', ref.read(accountRepositoryProvider).load);
       if (!ref.mounted || generation != _generation) return;
+      if (auth.userId != userId) return;
       final account = snapshot.account;
       state = SessionState(switch (account.accountState) {
         AccountState.onboarding => SessionPhase.onboarding,
@@ -125,19 +147,27 @@ class SessionController extends Notifier<SessionState> {
   }
 
   Future<void> logout() async {
+    if (_loggingOut) return;
+    _loggingOut = true;
     _generation++;
-    AppFailure? failure;
+    _pending = null;
+    final auth = ref.read(authRepositoryProvider);
     try {
-      await ref.read(authRepositoryProvider).logout();
-    } catch (error) {
-      failure = mapFailure(error);
+      AppFailure? failure;
+      try {
+        await auth.logout();
+      } catch (error) {
+        failure = mapFailure(error);
+        if (auth.userId != null) throw failure;
+      }
+      if (!ref.mounted) return;
+      await _signedOut(failure);
+      if (ref.mounted) {
+        await ref.read(analyticsProvider).event(AnalyticsEvent.logout);
+      }
+      if (failure != null) throw failure;
+    } finally {
+      _loggingOut = false;
     }
-    await ref.read(accountRepositoryProvider).clearCache();
-    ref.read(selectedRoleProvider.notifier).clear();
-    if (ref.mounted) {
-      state = SessionState(SessionPhase.unauthenticated, failure: failure);
-    }
-    await ref.read(analyticsProvider).event(AnalyticsEvent.logout);
-    if (failure != null) throw failure;
   }
 }

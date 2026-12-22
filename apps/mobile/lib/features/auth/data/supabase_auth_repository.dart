@@ -41,10 +41,11 @@ class SupabaseAuthRepository implements AuthRepository {
     }
   });
   @override
-  Future<void> sendOtp(String email) => _run(
+  Future<void> sendOtp(String email, {bool create = false}) => _run(
     () => client.auth.signInWithOtp(
       email: email.trim(),
       emailRedirectTo: redirectUrl,
+      shouldCreateUser: create,
     ),
   );
   @override

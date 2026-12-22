@@ -18,6 +18,12 @@ class WorkspaceController extends AsyncNotifier<WorkspaceState> {
   static String _storageKey(String env, String accountId) =>
       'active_workspace_${env}_$accountId';
 
+  static Future<void> forgetSelection(Ref ref, String accountId) async {
+    final env = ref.read(configProvider).environment.name;
+    final key = _storageKey(env, accountId);
+    await ref.read(workspaceStorageProvider).delete(key: key);
+  }
+
   @override
   Future<WorkspaceState> build() async {
     final accountId = ref.watch(sessionProvider).snapshot?.account.id;
