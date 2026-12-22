@@ -13,6 +13,13 @@ import 'session_controller.dart';
 
 class WelcomeScreen extends ConsumerWidget {
   const WelcomeScreen({super.key});
+
+  void _start(BuildContext context, WidgetRef ref, String mode) {
+    ref.read(selectedRoleProvider.notifier).clear();
+    ref.read(authFormProvider.notifier).reset();
+    context.go('/auth?mode=$mode');
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) => AppScaffold(
     title: ref.watch(configProvider).name,
@@ -28,22 +35,28 @@ class WelcomeScreen extends ConsumerWidget {
       if (ref.watch(sessionProvider).failure case final failure?)
         AppErrorState(message: failure.message),
       AppButton(
-        label: 'Get started or sign in',
-        onPressed: () => context.go('/roles'),
+        label: 'Create Account',
+        onPressed: () => _start(context, ref, 'create'),
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      OutlinedButton(
+        onPressed: () => _start(context, ref, 'login'),
+        child: const Text('Log In'),
       ),
     ],
   );
 }
 
 class RoleSelectionScreen extends ConsumerWidget {
-  const RoleSelectionScreen({super.key});
+  const RoleSelectionScreen({super.key, this.onboarding = false});
+  final bool onboarding;
   @override
   Widget build(BuildContext context, WidgetRef ref) => AppScaffold(
     title: 'Choose your role',
     children: [
       const Text('How do you work?', style: AppTypography.title),
       const Text(
-        'Choose your professional role before signing in. Existing accounts keep their assigned role.',
+        'Choose your professional role to continue setting up your account.',
       ),
       for (final role in ProfessionalRole.values.where(
         (r) => r.canSelfRegister,
@@ -52,7 +65,7 @@ class RoleSelectionScreen extends ConsumerWidget {
           onPressed: () {
             ref.read(selectedRoleProvider.notifier).choose(role);
             ref.read(authFormProvider.notifier).reset();
-            context.go('/auth');
+            if (!onboarding) context.go('/auth');
           },
           child: Align(
             alignment: Alignment.centerLeft,
@@ -67,7 +80,8 @@ class RoleSelectionScreen extends ConsumerWidget {
 }
 
 class AuthScreen extends ConsumerStatefulWidget {
-  const AuthScreen({super.key});
+  const AuthScreen({super.key, this.create = false});
+  final bool create;
   @override
   ConsumerState<AuthScreen> createState() => _AuthScreenState();
 }
@@ -89,7 +103,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     final role = ref.watch(selectedRoleProvider);
     final controller = ref.read(authFormProvider.notifier);
     return AppScaffold(
-      title: 'Sign in',
+      title: widget.create ? 'Create Account' : 'Log In',
       children: [
         Text(role?.label ?? 'Your account', style: AppTypography.heading),
         const Text(
@@ -132,7 +146,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               if (state.codeSent) {
                 controller.verify(email.text, otp.text);
               } else {
-                controller.sendOtp(email.text);
+                controller.sendOtp(email.text, create: widget.create);
               }
             }
           },
@@ -147,13 +161,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   },
             child: const Text('Change email or request another code'),
           ),
-        OutlinedButton(
-          onPressed: state.busy
-              ? null
-              : () => controller.social(SocialProvider.google),
-          child: const Text('Continue with Google'),
-        ),
-        if (defaultTargetPlatform == TargetPlatform.iOS)
+        if (role != null)
+          OutlinedButton(
+            onPressed: state.busy
+                ? null
+                : () => controller.social(SocialProvider.google),
+            child: const Text('Continue with Google'),
+          ),
+        if (role != null && defaultTargetPlatform == TargetPlatform.iOS)
           OutlinedButton(
             onPressed: state.busy
                 ? null
@@ -161,8 +176,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             child: const Text('Continue with Apple'),
           ),
         TextButton(
-          onPressed: state.busy ? null : () => context.go('/roles'),
-          child: const Text('Change role'),
+          onPressed: state.busy ? null : () => context.go('/welcome'),
+          child: const Text('Back to welcome'),
         ),
       ],
     );

@@ -109,18 +109,7 @@ class SupabaseShortlistDataSource {
     String? description,
     String? organizationId,
   }) async {
-    // If organizationId not provided, look up primary organization membership
-    var orgId = organizationId;
-    if (orgId == null) {
-      final membership = await client
-          .from('organization_memberships')
-          .select('organization_id')
-          .eq('user_id', _userId!)
-          .eq('membership_status', 'active')
-          .limit(1)
-          .maybeSingle();
-      orgId = membership?['organization_id'] as String?;
-    }
+    final orgId = organizationId;
     if (orgId == null) {
       throw const FormatException(
         'Organization required to create a shortlist',
@@ -261,11 +250,13 @@ class SupabaseShortlistDataSource {
   Future<Map<String, List<String>>> getSavedCreatorMemberships({
     String? organizationId,
   }) async {
-    final rows =
-        await client
-                .from('shortlist_members')
-                .select('creator_id, shortlist_id')
-            as List;
+    var query = client
+        .from('shortlist_members')
+        .select('creator_id, shortlist_id, shortlists!inner(organization_id)');
+    if (organizationId != null) {
+      query = query.eq('shortlists.organization_id', organizationId);
+    }
+    final rows = await query as List;
 
     final map = <String, List<String>>{};
     for (final r in rows) {

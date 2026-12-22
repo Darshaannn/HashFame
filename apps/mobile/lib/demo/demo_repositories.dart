@@ -65,7 +65,7 @@ class DemoAuthRepository implements AuthRepository {
   Future<void> restore() async {}
 
   @override
-  Future<void> sendOtp(String email) async {}
+  Future<void> sendOtp(String email, {bool create = false}) async {}
 
   @override
   Future<void> verifyOtp(String email, String code) async {

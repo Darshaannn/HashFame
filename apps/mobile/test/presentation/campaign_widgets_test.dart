@@ -1,6 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'package:ggs_mobile/core/config/app_config.dart';
+import 'package:ggs_mobile/core/design_system/components.dart';
+import 'package:ggs_mobile/features/workspace/domain/workspace.dart';
+import 'package:ggs_mobile/features/workspace/domain/workspace_repository.dart';
+import 'package:ggs_mobile/features/workspace/presentation/workspace_controller.dart';
 import 'package:ggs_mobile/app/providers.dart';
 import 'package:ggs_mobile/features/campaign/domain/campaign.dart';
 import 'package:ggs_mobile/features/campaign/presentation/brand_campaigns_screen.dart';
@@ -12,7 +19,34 @@ import 'package:ggs_mobile/features/campaign/presentation/creator_opportunities_
 
 import '../support/fakes.dart';
 
+class _TestWorkspaceRepository implements WorkspaceRepository {
+  @override
+  Future<List<WorkspaceMembership>> fetchActiveMemberships(
+    String accountId,
+  ) async {
+    return const [
+      WorkspaceMembership(
+        organizationId: '11111111-1111-4111-8111-111111111111',
+        name: 'Test Brand Workspace',
+        type: 'brand',
+        role: 'owner',
+      ),
+    ];
+  }
+
+  @override
+  Future<String> createOrganization({
+    required String type,
+    required String name,
+    String? websiteDomain,
+    required String idempotencyKey,
+  }) async {
+    return '11111111-1111-4111-8111-111111111111';
+  }
+}
+
 void main() {
+  FlutterSecureStorage.setMockInitialValues({});
   late FakeCampaignRepository campaignRepo;
   late FakeReferenceDataRepository refDataRepo;
 
@@ -32,6 +66,22 @@ void main() {
         referenceDataRepositoryProvider.overrideWithValue(refDataRepo),
         creatorRepositoryProvider.overrideWithValue(FakeCreatorRepository()),
         brandRepositoryProvider.overrideWithValue(FakeBrandRepository()),
+        configProvider.overrideWithValue(
+          const AppConfig(
+            environment: AppEnvironment.local,
+            name: 'Local',
+            supabaseUrl: 'https://example.supabase.co',
+            publishableKey: 'anon',
+            redirectUrl: 'ggs://auth',
+            supportUrl: 'https://example.com/support',
+          ),
+        ),
+        workspaceRepositoryProvider.overrideWithValue(
+          _TestWorkspaceRepository(),
+        ),
+        sharedActiveOrganizationIdProvider.overrideWithValue(
+          '11111111-1111-4111-8111-111111111111',
+        ),
       ],
       child: MaterialApp(home: child),
     );
@@ -166,9 +216,143 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Create Campaign'), findsOneWidget);
-        expect(find.text('Step 1 of 7: Campaign Basics'), findsOneWidget);
+        expect(find.text('Step 1 of 3: Campaign Details'), findsOneWidget);
         expect(find.text('Campaign Title *'), findsOneWidget);
         expect(find.text('Save Draft'), findsOneWidget);
+
+        // Navigate through all 3 stages
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+        expect(find.text('Step 2 of 3: Deliverables & Budget'), findsOneWidget);
+
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+        expect(find.text('Step 3 of 3: Review & Submit'), findsOneWidget);
+        expect(find.text('Submit for Review'), findsOneWidget);
+
+        // Invalid submission without deliverables shows validation error
+        await tester.tap(find.text('Submit for Review'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Title must be between 3 and 150 characters.'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets('CampaignCreationScreen adds deliverable and saves draft', (
+      tester,
+    ) async {
+      await tester.pumpWidget(buildTestWidget(const CampaignCreationScreen()));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byType(TextField).at(0),
+        'Monsoon Launch Campaign',
+      );
+      await tester.enterText(
+        find.byType(TextField).at(2),
+        'Create high-energy launch reels for our new collection.',
+      );
+
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Add Deliverable'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Add Deliverable'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Deliverables (1)'), findsOneWidget);
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Budget Min'),
+        '10000',
+      );
+      await tester.tap(find.text('Save Draft'));
+      await tester.pumpAndSettle();
+      expect(find.text('Campaign draft saved.'), findsOneWidget);
+    });
+
+    testWidgets(
+      'CampaignCreationScreen preserves 100 slots, multiple deliverables, custom format on reopen, and submits',
+      (tester) async {
+        final draft = await campaignRepo.createDraft(
+          organizationId: '11111111-1111-4111-8111-111111111111',
+          title: 'Reopened Draft',
+          description: 'Detailed campaign description for reopening.',
+          creatorSlots: 100,
+          budgetMin: 15000,
+          deliverables: const [
+            CampaignDeliverable(
+              id: 'd1',
+              campaignId: 'c1',
+              deliverableType: CampaignDeliverableType.instagramReel,
+              platform: 'Instagram',
+              quantity: 2,
+            ),
+            CampaignDeliverable(
+              id: 'd2',
+              campaignId: 'c1',
+              deliverableType: CampaignDeliverableType.other,
+              platform: 'LinkedIn',
+              quantity: 1,
+              description: '[Carousels] B2B launch deck',
+            ),
+          ],
+        );
+
+        await tester.pumpWidget(
+          buildTestWidget(CampaignCreationScreen(draftCampaignId: draft.id)),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('100'), findsOneWidget);
+
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+        expect(find.text('Deliverables (2)'), findsOneWidget);
+        expect(find.textContaining('LinkedIn Carousels'), findsOneWidget);
+
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Submit for Review'));
+        await tester.pumpAndSettle();
+
+        final updated = await campaignRepo.getCampaign(draft.id);
+        expect(updated.status, CampaignStatus.pendingReview);
+        expect(updated.creatorSlots, 100);
+        expect(updated.deliverables.length, 2);
+      },
+    );
+
+    testWidgets(
+      'CampaignCreationScreen failed save shows error without false success and description edit marks dirty',
+      (tester) async {
+        await tester.pumpWidget(
+          buildTestWidget(const CampaignCreationScreen()),
+        );
+        await tester.pumpAndSettle();
+
+        // Edit only description
+        await tester.enterText(
+          find.byType(TextField).at(2),
+          'Only description edited here.',
+        );
+        await tester.pump();
+        final guard = tester.widget<GGFormExitGuard>(
+          find.byType(GGFormExitGuard),
+        );
+        expect(guard.hasUnsavedChanges, isTrue);
+
+        // Save without title fails validation without showing success
+        await tester.tap(find.text('Save Draft'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Campaign title and description are required.'),
+          findsOneWidget,
+        );
+        expect(find.text('Campaign draft saved.'), findsNothing);
       },
     );
 

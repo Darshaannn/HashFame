@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:ggs_mobile/app/authenticated_nav_shell.dart';
 import 'package:ggs_mobile/core/design_system/tokens.dart';
 
 class GenericRoleShell extends StatelessWidget {
@@ -20,6 +21,8 @@ class GenericRoleShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final inNavShell =
+        context.findAncestorWidgetOfExactType<AuthenticatedNavShell>() != null;
     return Scaffold(
       backgroundColor: AppColors.white,
       body: Column(
@@ -28,17 +31,19 @@ class GenericRoleShell extends StatelessWidget {
           Expanded(child: child),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: currentIndex,
-        onDestinationSelected: onNavigationIndexChanged,
-        backgroundColor: AppColors.white,
-        surfaceTintColor: Colors.transparent,
-        indicatorColor: Colors.transparent,
-        elevation: 0,
-        height: 56,
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        destinations: destinations,
-      ),
+      bottomNavigationBar: inNavShell
+          ? null
+          : NavigationBar(
+              selectedIndex: currentIndex,
+              onDestinationSelected: onNavigationIndexChanged,
+              backgroundColor: AppColors.white,
+              surfaceTintColor: Colors.transparent,
+              indicatorColor: Colors.transparent,
+              elevation: 0,
+              height: 56,
+              labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+              destinations: destinations,
+            ),
     );
   }
 }

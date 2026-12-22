@@ -128,9 +128,7 @@ class SupabaseContactOutreachRepository implements ContactOutreachRepository {
     try {
       var query = _client.from('creator_contact_requests').select();
       if (organizationId != null && organizationId.isNotEmpty) {
-        query = query.or(
-          'sender_organization_id.eq.$organizationId,sender_user_id.eq.$userId',
-        );
+        query = query.eq('sender_organization_id', organizationId);
       } else {
         query = query.eq('sender_user_id', userId);
       }

@@ -271,7 +271,11 @@ class GGAccountActionTile extends StatelessWidget {
 }
 
 class GGSignOutDialog {
-  static Future<void> show(BuildContext context, WidgetRef ref) async {
+  static Future<void> show(
+    BuildContext context,
+    WidgetRef ref, {
+    bool closeMenu = false,
+  }) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -302,7 +306,9 @@ class GGSignOutDialog {
 
     if (confirmed == true && context.mounted) {
       // The session controller signs out and the router follows the real session.
-      await ref.read(accountActionProvider.notifier).logout();
+      final actions = ref.read(accountActionProvider.notifier);
+      if (closeMenu) Navigator.of(context).pop();
+      await actions.logout();
     }
   }
 }

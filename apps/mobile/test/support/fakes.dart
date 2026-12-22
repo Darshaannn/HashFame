@@ -48,6 +48,7 @@ class FakeAuth implements AuthRepository {
   String? id;
   Object? failure;
   int otpCalls = 0;
+  bool? createRequested;
   int phoneOtpCalls = 0;
   Completer<void>? restoreGate;
   final changes = StreamController<SessionEvent>.broadcast();
@@ -62,7 +63,8 @@ class FakeAuth implements AuthRepository {
   }
 
   @override
-  Future<void> sendOtp(String email) async {
+  Future<void> sendOtp(String email, {bool create = false}) async {
+    createRequested = create;
     otpCalls++;
     if (failure != null) throw failure!;
   }

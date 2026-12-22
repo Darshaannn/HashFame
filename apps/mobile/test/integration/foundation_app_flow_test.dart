@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ggs_mobile/app/app.dart';
 import 'package:ggs_mobile/app/providers.dart';
@@ -20,8 +21,9 @@ const integrationConfig = AppConfig(
 
 void main() {
   testWidgets(
-    'creator: role choice, OTP, multi-step onboarding, protected home, and logout',
+    'creator: OTP, role choice, multi-step onboarding, protected home, and logout',
     (tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
       final auth = FakeAuth();
       final accounts = FakeAccounts()
         ..account = sampleAccount(role: null, state: AccountState.onboarding);
@@ -53,11 +55,7 @@ void main() {
 
       // ── Welcome Screen ─────────────────────────────────────────────────────
       expect(find.text('Your professional story starts here.'), findsOneWidget);
-      await tester.tap(find.text('Get started or sign in'));
-      await tester.pumpAndSettle();
-
-      // ── Role Selection ─────────────────────────────────────────────────────
-      await tester.tap(find.text('Creator'));
+      await tester.tap(find.text('Create Account'));
       await tester.pumpAndSettle();
 
       // ── Email OTP Auth ─────────────────────────────────────────────────────
@@ -69,6 +67,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField).last, '123456');
       await tester.tap(find.text('Verify code'));
+      await tester.pumpAndSettle();
+
+      // ── Role Selection ─────────────────────────────────────────────────────
+      await tester.tap(find.text('Creator'));
       await tester.pumpAndSettle();
 
       // ── Creator Onboarding — 8 steps ───────────────────────────────────────
@@ -125,6 +127,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Your professional story starts here.'), findsOneWidget);
+      expect(auth.userId, isNull);
       expect(accounts.cleared, greaterThanOrEqualTo(1));
     },
   );

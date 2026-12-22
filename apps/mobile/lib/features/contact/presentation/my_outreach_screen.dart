@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/providers.dart';
 import '../../../core/design_system/tokens.dart';
 import '../../auth/presentation/session_controller.dart';
+import '../../workspace/presentation/workspace_controller.dart';
 import '../domain/contact_models.dart';
 
 class MyOutreachScreen extends ConsumerStatefulWidget {
@@ -19,6 +20,7 @@ class _MyOutreachScreenState extends ConsumerState<MyOutreachScreen>
   late TabController _tabController;
   List<CreatorContactRequest> _requests = [];
   bool _loading = true;
+  int _requestSeq = 0;
 
   @override
   void initState() {
@@ -34,13 +36,27 @@ class _MyOutreachScreenState extends ConsumerState<MyOutreachScreen>
   }
 
   Future<void> _loadRequests() async {
+    final seq = ++_requestSeq;
     setState(() => _loading = true);
     try {
       final session = ref.read(sessionProvider);
       final repo = ref.read(contactOutreachRepositoryProvider);
-      final userId = session.snapshot?.account.id ?? 'demo_brand_user_id';
-      final requests = await repo.listSentOutreach(userId: userId);
-      if (mounted) {
+      final orgId = ref.read(sharedActiveOrganizationIdProvider);
+      final userId = session.snapshot?.account.id;
+      if (userId == null) {
+        if (mounted && seq == _requestSeq) {
+          setState(() {
+            _requests = [];
+            _loading = false;
+          });
+        }
+        return;
+      }
+      final requests = await repo.listSentOutreach(
+        userId: userId,
+        organizationId: orgId,
+      );
+      if (mounted && seq == _requestSeq) {
         setState(() {
           _requests = requests;
           _loading = false;
@@ -53,6 +69,12 @@ class _MyOutreachScreenState extends ConsumerState<MyOutreachScreen>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<String?>(sharedActiveOrganizationIdProvider, (_, _) {
+      if (mounted) {
+        setState(() => _requests = []);
+      }
+      _loadRequests();
+    });
     return Scaffold(
       appBar: AppBar(
         title: const Text(

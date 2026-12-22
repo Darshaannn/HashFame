@@ -5,7 +5,11 @@ import 'package:go_router/go_router.dart';
 import '../../../core/design_system/components.dart';
 import '../../../core/design_system/tokens.dart';
 import '../../../core/errors/app_failure.dart';
+import '../../account/domain/account.dart';
 import '../../auth/presentation/session_controller.dart';
+import '../../workspace/presentation/create_workspace_form.dart';
+import '../../workspace/presentation/workspace_controller.dart';
+import '../../workspace/presentation/workspace_switcher.dart';
 import '../domain/campaign.dart';
 import 'campaign_controller.dart';
 
@@ -14,7 +18,11 @@ class BrandCampaignsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final accountId = ref.watch(sessionProvider).snapshot?.account.id;
+    final account = ref.watch(sessionProvider).snapshot?.account;
+    final accountId = account?.id;
+    final orgType = account?.primaryRoleLabel == ProfessionalRole.agency
+        ? 'agency'
+        : 'brand';
     if (accountId == null) {
       return const Scaffold(
         body: Center(child: Text('Account context required')),
@@ -26,18 +34,29 @@ class BrandCampaignsScreen extends ConsumerWidget {
     if (orgIdAsync.isLoading) {
       return const Scaffold(body: Center(child: AppLoader()));
     }
-    if (orgId == null) {
+    if (orgIdAsync.hasError) {
       return Scaffold(
         appBar: const GGPageAppBar(
           title: 'Brand Campaigns',
           fallbackPath: '/home/brand_marketer',
         ),
         body: Center(
-          child: AppEmptyState(
-            title: 'No active organization',
-            message:
-                'Complete organization setup to create and manage campaigns.',
+          child: AppErrorState(
+            message: mapFailure(orgIdAsync.error!).message,
+            onRetry: () => ref.invalidate(workspaceControllerProvider),
           ),
+        ),
+      );
+    }
+    if (orgId == null) {
+      return Scaffold(
+        appBar: const GGPageAppBar(
+          title: 'Brand Campaigns',
+          fallbackPath: '/home/brand_marketer',
+        ),
+        body: CreateWorkspaceForm(
+          organizationType: orgType,
+          onCreated: (_) => ref.invalidate(activeOrganizationIdProvider),
         ),
       );
     }
@@ -49,6 +68,16 @@ class BrandCampaignsScreen extends ConsumerWidget {
         title: 'Brand Campaigns',
         fallbackPath: '/home/brand_marketer',
         actions: [
+          IconButton(
+            icon: const Icon(Icons.swap_horiz),
+            tooltip: 'Switch Workspace',
+            onPressed: () {
+              showModalBottomSheet<void>(
+                context: context,
+                builder: (_) => WorkspaceSwitcherSheet(defaultType: orgType),
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.add),
             tooltip: 'New Campaign',

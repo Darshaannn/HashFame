@@ -5,21 +5,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/providers.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/telemetry/analytics_service.dart';
-import '../../auth/presentation/session_controller.dart';
+import '../../workspace/presentation/workspace_controller.dart';
 import '../domain/campaign.dart';
 import '../domain/campaign_application.dart';
 import '../domain/campaign_opportunity_item.dart';
 
-/// Resolves the active organization ID from `organization_memberships` for the
-/// authenticated user.
+/// Resolves the active organization ID from the shared workspace controller.
 final activeOrganizationIdProvider = FutureProvider.autoDispose<String?>((
   ref,
 ) async {
-  final accountId = ref.watch(sessionProvider).snapshot?.account.id;
-  if (accountId == null) return null;
-  return ref
-      .watch(campaignRepositoryProvider)
-      .resolveActiveOrganizationId(accountId);
+  final state = await ref.watch(workspaceControllerProvider.future);
+  return state.activeWorkspaceId;
 });
 
 // Brand Campaign Listing
