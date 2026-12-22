@@ -63,6 +63,8 @@ AppFailure mapFailure(Object error) {
   }
   if (error is AuthException) {
     if (error.statusCode == '429') return AppFailure(FailureKind.validation);
+    final code = int.tryParse(error.statusCode ?? '');
+    if (code != null && code >= 500) return AppFailure(FailureKind.server);
     return AppFailure(FailureKind.authentication);
   }
   if (error is PostgrestException) {

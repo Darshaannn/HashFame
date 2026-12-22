@@ -217,7 +217,7 @@ class _AuthenticatedNavShellState extends ConsumerState<AuthenticatedNavShell> {
         surfaceTintColor: Colors.transparent,
         indicatorColor: Colors.transparent,
         elevation: 0,
-        height: 56,
+        height: 68,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         destinations: destinations,
       ),

@@ -86,6 +86,8 @@ class _MyOutreachScreenState extends ConsumerState<MyOutreachScreen>
         ),
         bottom: TabBar(
           controller: _tabController,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
           labelColor: AppColors.burgundy,
           unselectedLabelColor: Colors.grey,
           indicatorColor: AppColors.burgundy,

@@ -148,6 +148,7 @@ class _ContactRequestDialogState extends ConsumerState<ContactRequestDialog> {
                 const SizedBox(height: 16),
                 DropdownButtonFormField<ContactRequestType>(
                   initialValue: _requestType,
+                  isExpanded: true,
                   decoration: const InputDecoration(
                     labelText: 'Request Purpose',
                     border: OutlineInputBorder(),
@@ -221,8 +222,10 @@ class _ContactRequestDialogState extends ConsumerState<ContactRequestDialog> {
                   ),
                 ),
                 const SizedBox(height: 20),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
                     TextButton(
                       onPressed: _submitting
@@ -230,7 +233,6 @@ class _ContactRequestDialogState extends ConsumerState<ContactRequestDialog> {
                           : () => Navigator.pop(context),
                       child: const Text('Cancel'),
                     ),
-                    const SizedBox(width: 8),
                     ElevatedButton(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.burgundy,
