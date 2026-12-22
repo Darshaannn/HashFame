@@ -48,14 +48,15 @@ class WelcomeScreen extends ConsumerWidget {
 }
 
 class RoleSelectionScreen extends ConsumerWidget {
-  const RoleSelectionScreen({super.key});
+  const RoleSelectionScreen({super.key, this.onboarding = false});
+  final bool onboarding;
   @override
   Widget build(BuildContext context, WidgetRef ref) => AppScaffold(
     title: 'Choose your role',
     children: [
       const Text('How do you work?', style: AppTypography.title),
       const Text(
-        'Choose your professional role before signing in. Existing accounts keep their assigned role.',
+        'Choose your professional role to continue setting up your account.',
       ),
       for (final role in ProfessionalRole.values.where(
         (r) => r.canSelfRegister,
@@ -64,7 +65,7 @@ class RoleSelectionScreen extends ConsumerWidget {
           onPressed: () {
             ref.read(selectedRoleProvider.notifier).choose(role);
             ref.read(authFormProvider.notifier).reset();
-            context.go('/auth');
+            if (!onboarding) context.go('/auth');
           },
           child: Align(
             alignment: Alignment.centerLeft,

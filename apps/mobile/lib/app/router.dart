@@ -154,13 +154,18 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/onboarding',
         name: 'onboarding',
-        builder: (context, state) {
-          final role = ref.read(selectedRoleProvider);
-          if (role == ProfessionalRole.creator) {
-            return const CreatorOnboardingScreen();
-          }
-          return const OnboardingScreen();
-        },
+        builder: (_, state) => Consumer(
+          builder: (_, ref, _) {
+            final role = ref.watch(selectedRoleProvider);
+            if (role == null) {
+              return const RoleSelectionScreen(onboarding: true);
+            }
+            if (role == ProfessionalRole.creator) {
+              return const CreatorOnboardingScreen();
+            }
+            return const OnboardingScreen();
+          },
+        ),
       ),
       GoRoute(
         path: '/startup',

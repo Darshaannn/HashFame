@@ -71,16 +71,22 @@ class SessionController extends Notifier<SessionState> {
       },
     );
     ref.onDispose(subscription.cancel);
-    Future.microtask(_restore);
+    final generation = _generation;
+    Future.microtask(() async {
+      if (ref.mounted && generation == _generation) await _restore();
+    });
     return const SessionState(SessionPhase.loading);
   }
 
   Future<void> _restore() async {
+    final generation = _generation;
     try {
       await ref.read(authRepositoryProvider).restore();
-      if (ref.mounted && !_loggingOut) await refresh();
+      if (ref.mounted && generation == _generation) await refresh();
     } catch (error) {
-      if (ref.mounted) await _signedOut(mapFailure(error));
+      if (ref.mounted && generation == _generation) {
+        await _signedOut(mapFailure(error));
+      }
     }
   }
 
@@ -158,7 +164,6 @@ class SessionController extends Notifier<SessionState> {
         await auth.logout();
       } catch (error) {
         failure = mapFailure(error);
-        if (auth.userId != null) throw failure;
       }
       if (!ref.mounted) return;
       await _signedOut(failure);

@@ -75,7 +75,8 @@ void main() {
 
     await tester.pumpWidget(host(container, const WelcomeScreen()));
     expect(find.text('Your professional story starts here.'), findsOneWidget);
-    expect(find.text('Get started or sign in'), findsOneWidget);
+    expect(find.text('Create Account'), findsOneWidget);
+    expect(find.text('Log In'), findsOneWidget);
 
     await tester.pumpWidget(host(container, const RoleSelectionScreen()));
     for (final role in ProfessionalRole.values.where(
