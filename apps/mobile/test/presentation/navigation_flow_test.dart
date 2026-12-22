@@ -244,6 +244,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(NavigationBar), findsNothing);
+      expect(find.text('Create Account'), findsOneWidget);
+      expect(find.text('Log In'), findsOneWidget);
       expect(find.text('SELECT PRESENTATION ROLE'), findsNothing);
       expect(find.text('Brand Workspace'), findsNothing);
     });
@@ -675,6 +677,18 @@ void main() {
           expect(find.text('Brand Workspace'), findsOneWidget);
         }
       }
+    });
+
+    testWidgets('Agency can access Managed Talent Roster', (tester) async {
+      await tester.pumpWidget(
+        createTestApp(initialRole: ProfessionalRole.agency),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Managed Talent'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Managed Talent Roster'), findsOneWidget);
     });
   });
 }
