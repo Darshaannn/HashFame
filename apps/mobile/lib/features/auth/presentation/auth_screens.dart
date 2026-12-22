@@ -39,10 +39,9 @@ class WelcomeScreen extends ConsumerWidget {
         onPressed: () => _start(context, ref, 'create'),
       ),
       const SizedBox(height: AppSpacing.sm),
-      AppButton(
-        label: 'Log In',
-        secondary: true,
+      OutlinedButton(
         onPressed: () => _start(context, ref, 'login'),
+        child: const Text('Log In'),
       ),
     ],
   );
