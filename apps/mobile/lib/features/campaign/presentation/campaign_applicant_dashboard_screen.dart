@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../app/providers.dart';
 import '../../../core/design_system/components.dart';
 import '../../../core/design_system/tokens.dart';
 import '../domain/campaign_application.dart';
@@ -162,7 +163,7 @@ class _CampaignApplicantDashboardScreenState
                                       children: [
                                         Text(
                                           applicant.creatorDisplayName ??
-                                              'Creator ${applicant.creatorId}',
+                                              'Creator',
                                           style: const TextStyle(
                                             fontWeight: FontWeight.bold,
                                           ),
@@ -236,9 +237,37 @@ class _CampaignApplicantDashboardScreenState
                                 if (applicant.status ==
                                     CampaignApplicationStatus.selected)
                                   FilledButton.tonal(
-                                    onPressed: () => context.push(
-                                      '/collaborations/collab_${applicant.id}',
-                                    ),
+                                    onPressed: () async {
+                                      final orgId =
+                                          campaignAsync.value?.organizationId;
+                                      if (orgId == null) return;
+                                      final collabs = await ref
+                                          .read(collaborationRepositoryProvider)
+                                          .listOrganizationCollaborations(
+                                            organizationId: orgId,
+                                          );
+                                      final match = collabs
+                                          .where(
+                                            (c) =>
+                                                c.applicationId == applicant.id,
+                                          )
+                                          .firstOrNull;
+                                      if (!context.mounted) return;
+                                      if (match != null) {
+                                        context.push(
+                                          '/collaborations/${match.id}',
+                                        );
+                                      } else {
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                              const SnackBar(
+                                                content: Text(
+                                                  'Collaboration is not ready yet. Please retry.',
+                                                ),
+                                              ),
+                                            );
+                                      }
+                                    },
                                     child: const Text(
                                       'Collaboration Workspace',
                                     ),

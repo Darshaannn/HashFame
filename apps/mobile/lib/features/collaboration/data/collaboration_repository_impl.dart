@@ -14,12 +14,7 @@ class SupabaseCollaborationDataSource {
           *,
           campaigns(
             title,
-            organizations(name, logo_path)
-          ),
-          creator_profiles(
-            user_id,
-            city,
-            profiles(display_name, avatar_path)
+            organizations(name)
           ),
           deliverable_submissions(*),
           collaboration_messages(*)
@@ -40,12 +35,7 @@ class SupabaseCollaborationDataSource {
           *,
           campaigns(
             title,
-            organizations(name, logo_path)
-          ),
-          creator_profiles(
-            user_id,
-            city,
-            profiles(display_name, avatar_path)
+            organizations(name)
           ),
           deliverable_submissions(*),
           collaboration_messages(*)
@@ -70,12 +60,7 @@ class SupabaseCollaborationDataSource {
           *,
           campaigns(
             title,
-            organizations(name, logo_path)
-          ),
-          creator_profiles(
-            user_id,
-            city,
-            profiles(display_name, avatar_path)
+            organizations(name)
           ),
           deliverable_submissions(*),
           collaboration_messages(*)
