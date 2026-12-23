@@ -284,8 +284,7 @@ class _CampaignApplicantDashboardScreenState
                                     },
                                     child: const Text(
                                       'Collaboration Workspace',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
                                     ),
                                   ),
                                 if (applicant.status !=
