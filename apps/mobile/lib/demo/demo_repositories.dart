@@ -1702,7 +1702,8 @@ class DemoContactOutreachRepository implements ContactOutreachRepository {
     String? personalMessage,
     OutreachContactMethod contactMethod = OutreachContactMethod.inApp,
   }) async {
-    final id = 'req_${DateTime.now().millisecondsSinceEpoch}';
+    final id =
+        'req_${DateTime.now().microsecondsSinceEpoch}_${store.contactRequests.length}';
     final request = CreatorContactRequest(
       id: id,
       senderUserId: senderUserId,
@@ -1763,7 +1764,8 @@ class DemoContactOutreachRepository implements ContactOutreachRepository {
     ExternalOutreachStage stage = ExternalOutreachStage.channelOpened,
     String? notes,
   }) async {
-    final id = 'req_${DateTime.now().millisecondsSinceEpoch}';
+    final id =
+        'req_${DateTime.now().microsecondsSinceEpoch}_${store.contactRequests.length}';
     final req = CreatorContactRequest(
       id: id,
       senderUserId: senderUserId,
@@ -1904,11 +1906,10 @@ class DemoContactOutreachRepository implements ContactOutreachRepository {
     String? organizationId,
   }) async {
     return store.contactRequests.values.where((r) {
-      if (r.senderUserId == userId) return true;
-      if (organizationId != null && r.senderOrganizationId == organizationId) {
-        return true;
+      if (organizationId != null) {
+        return r.senderOrganizationId == organizationId;
       }
-      return false;
+      return r.senderUserId == userId;
     }).toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
   }
 

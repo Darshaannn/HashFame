@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../core/design_system/tokens.dart';
+import '../../../account/domain/account.dart';
 import '../../../auth/presentation/session_controller.dart';
+import '../../../workspace/presentation/workspace_controller.dart';
 import '../../domain/contact_models.dart';
 
 class ContactRequestDialog extends ConsumerStatefulWidget {
@@ -59,15 +61,58 @@ class _ContactRequestDialogState extends ConsumerState<ContactRequestDialog> {
     setState(() => _submitting = true);
     try {
       final session = ref.read(sessionProvider);
+      final senderId = session.snapshot?.account.id;
+      if (senderId == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Please sign in to send a contact request.'),
+            ),
+          );
+        }
+        return;
+      }
+
+      final role = session.snapshot?.account.primaryRoleLabel;
+      final requiresWorkspace =
+          role == ProfessionalRole.agency ||
+          role == ProfessionalRole.brandMarketer;
+      final workspaceAsync = ref.read(workspaceControllerProvider);
+      if (requiresWorkspace && workspaceAsync.isLoading) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Workspace is still loading. Please try again.'),
+            ),
+          );
+        }
+        return;
+      }
+
+      final activeWorkspace = workspaceAsync.value?.activeWorkspace;
+      if (requiresWorkspace && activeWorkspace == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Please select an active workspace before sending a request.',
+              ),
+            ),
+          );
+        }
+        return;
+      }
+
       final repo = ref.read(contactOutreachRepositoryProvider);
-      final senderId = session.snapshot?.account.id ?? 'sender_id';
       final senderOrgName =
-          session.snapshot?.account.primaryRoleLabel?.wire == 'agency'
-          ? 'Agency Partner'
-          : 'Brand Partner';
+          activeWorkspace?.name ??
+          (role == ProfessionalRole.agency
+              ? 'Agency Partner'
+              : 'Brand Partner');
 
       await repo.sendContactRequest(
         senderUserId: senderId,
+        senderOrganizationId: activeWorkspace?.organizationId,
         senderOrganizationName: senderOrgName,
         recipientCreatorId: widget.recipientCreatorId,
         recipientDirectoryId: widget.recipientDirectoryId,
@@ -114,6 +159,7 @@ class _ContactRequestDialogState extends ConsumerState<ContactRequestDialog> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(workspaceControllerProvider);
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: ConstrainedBox(
