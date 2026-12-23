@@ -1090,6 +1090,11 @@ class FakeCampaignRepository implements CampaignRepository {
   }
 
   @override
+  Future<List<Campaign>> getPendingReviewCampaigns() async => campaigns.values
+      .where((c) => c.status == CampaignStatus.pendingReview)
+      .toList();
+
+  @override
   Future<Campaign> moderateCampaign({
     required String campaignId,
     required String action,

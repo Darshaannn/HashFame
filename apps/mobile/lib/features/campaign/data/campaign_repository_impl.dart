@@ -377,6 +377,17 @@ class SupabaseCampaignDataSource {
     await client.from('campaigns').delete().eq('id', campaignId);
   }
 
+  Future<List<Campaign>> getPendingReviewCampaigns() async {
+    final rows = await client
+        .from('campaigns')
+        .select('*, campaign_deliverables(*)')
+        .eq('status', 'pending_review')
+        .order('updated_at', ascending: false);
+    return (rows as List)
+        .map((r) => _mapCampaign(Map<String, dynamic>.from(r as Map)))
+        .toList();
+  }
+
   Future<Campaign> moderateCampaign({
     required String campaignId,
     required String action,
@@ -1009,6 +1020,10 @@ class CampaignRepositoryImpl implements CampaignRepository {
   @override
   Future<void> deleteDraft(String campaignId) =>
       dataSource.deleteDraft(campaignId);
+
+  @override
+  Future<List<Campaign>> getPendingReviewCampaigns() =>
+      dataSource.getPendingReviewCampaigns();
 
   @override
   Future<Campaign> moderateCampaign({

@@ -1043,6 +1043,13 @@ class DemoCampaignRepository implements CampaignRepository {
   }
 
   @override
+  Future<List<Campaign>> getPendingReviewCampaigns() async => store
+      .campaigns
+      .values
+      .where((c) => c.status == CampaignStatus.pendingReview)
+      .toList();
+
+  @override
   Future<Campaign> moderateCampaign({
     required String campaignId,
     required String action,
