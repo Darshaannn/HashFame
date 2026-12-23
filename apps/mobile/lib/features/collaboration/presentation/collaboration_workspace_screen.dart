@@ -6,6 +6,7 @@ import '../../../core/design_system/components.dart';
 import '../../../core/design_system/tokens.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../auth/presentation/session_controller.dart';
+import '../../workspace/presentation/workspace_controller.dart';
 import '../domain/active_collaboration.dart';
 import 'collaboration_controller.dart';
 
@@ -72,8 +73,18 @@ class _CollaborationWorkspaceScreenState
       ),
       data: (collab) {
         final isCreator = currentUserId == collab.creatorId;
-        final isCompleted =
-            collab.status == ActiveCollaborationStatus.completed;
+        final isClosed =
+            collab.status == ActiveCollaborationStatus.completed ||
+            collab.status == ActiveCollaborationStatus.cancelled;
+        final activeWorkspace = ref
+            .watch(workspaceControllerProvider)
+            .value
+            ?.activeWorkspace;
+        final hasReviewRole =
+            activeWorkspace != null &&
+            activeWorkspace.organizationId == collab.organizationId &&
+            const {'owner', 'manager', 'editor'}.contains(activeWorkspace.role);
+        final canReviewOrComplete = !isCreator && !isClosed && hasReviewRole;
 
         return Scaffold(
           appBar: GGPageAppBar(
@@ -95,10 +106,20 @@ class _CollaborationWorkspaceScreenState
             controller: _tabController,
             children: [
               // 1. Workspace Tab
-              _buildWorkspaceTab(collab, isCreator, isCompleted),
+              _buildWorkspaceTab(
+                collab,
+                isCreator,
+                isClosed,
+                canReviewOrComplete,
+              ),
 
               // 2. Deliverables Tab
-              _buildDeliverablesTab(collab, isCreator, isCompleted),
+              _buildDeliverablesTab(
+                collab,
+                isCreator,
+                isClosed,
+                canReviewOrComplete,
+              ),
 
               // 3. Messages Tab
               _buildMessagesTab(
@@ -117,7 +138,8 @@ class _CollaborationWorkspaceScreenState
   Widget _buildWorkspaceTab(
     ActiveCollaboration collab,
     bool isCreator,
-    bool isCompleted,
+    bool isClosed,
+    bool canReviewOrComplete,
   ) {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpacing.md),
@@ -268,14 +290,14 @@ class _CollaborationWorkspaceScreenState
           const SizedBox(height: AppSpacing.md),
 
           // Primary Actions
-          if (!isCompleted) ...[
+          if (!isClosed) ...[
             if (isCreator)
               FilledButton.icon(
                 onPressed: () => _tabController.animateTo(1),
                 icon: const Icon(Icons.upload_file),
                 label: const Text('Submit Deliverable Content'),
               )
-            else
+            else if (canReviewOrComplete)
               Row(
                 children: [
                   Expanded(
@@ -332,7 +354,8 @@ class _CollaborationWorkspaceScreenState
   Widget _buildDeliverablesTab(
     ActiveCollaboration collab,
     bool isCreator,
-    bool isCompleted,
+    bool isClosed,
+    bool canReviewOrComplete,
   ) {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpacing.md),
@@ -349,7 +372,7 @@ class _CollaborationWorkspaceScreenState
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              if (isCreator && !isCompleted) ...[
+              if (isCreator && !isClosed) ...[
                 const SizedBox(width: 8),
                 FilledButton.tonalIcon(
                   onPressed: () => _showSubmissionDialog(collab.id),
@@ -453,9 +476,14 @@ class _CollaborationWorkspaceScreenState
                       ),
 
                       // Brand / Agency Review Actions
-                      if (!isCreator &&
+                      if (canReviewOrComplete &&
                           sub.status == DeliverableSubmissionStatus.submitted &&
-                          !isCompleted) ...[
+                          !collab.submissions.any(
+                            (other) =>
+                                other.deliverableTitle ==
+                                    sub.deliverableTitle &&
+                                other.version > sub.version,
+                          )) ...[
                         const Divider(height: 20),
                         Row(
                           children: [
@@ -735,29 +763,41 @@ class _CollaborationWorkspaceScreenState
     String action,
   ) async {
     final feedbackCtrl = TextEditingController();
+    String? errorText;
 
     final result = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Request Revision'),
-        content: TextField(
-          controller: feedbackCtrl,
-          decoration: const InputDecoration(
-            labelText: 'Revision Feedback',
-            hintText: 'Please adjust lighting and add official brand hashtag at 0:15.',
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Request Revision'),
+          content: TextField(
+            controller: feedbackCtrl,
+            decoration: InputDecoration(
+              labelText: 'Revision Feedback',
+              hintText: 'Please adjust lighting and add official brand hashtag at 0:15.',
+              errorText: errorText,
+            ),
+            maxLines: 3,
           ),
-          maxLines: 3,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (feedbackCtrl.text.trim().isEmpty) {
+                  setDialogState(() {
+                    errorText = 'Please enter revision feedback.';
+                  });
+                  return;
+                }
+                Navigator.pop(ctx, true);
+              },
+              child: const Text('Send Feedback'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Send Feedback'),
-          ),
-        ],
       ),
     );
 
@@ -785,7 +825,8 @@ class _CollaborationWorkspaceScreenState
           action: action,
           feedback: feedback,
         );
-    if (mounted && success) {
+    if (!mounted) return;
+    if (success) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -795,6 +836,12 @@ class _CollaborationWorkspaceScreenState
           ),
         ),
       );
+    } else {
+      final err = ref.read(collaborationActionControllerProvider).error;
+      if (err != null) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(mapFailure(err).message)));
+      }
     }
   }
 
@@ -823,10 +870,17 @@ class _CollaborationWorkspaceScreenState
       final success = await ref
           .read(collaborationActionControllerProvider.notifier)
           .completeCollaboration(collaborationId: collabId);
-      if (mounted && success) {
+      if (!mounted) return;
+      if (success) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Collaboration completed! 🏆')),
         );
+      } else {
+        final err = ref.read(collaborationActionControllerProvider).error;
+        if (err != null) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(mapFailure(err).message)));
+        }
       }
     }
   }

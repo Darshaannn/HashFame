@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ggs_mobile/app/providers.dart';
@@ -5,6 +6,9 @@ import 'package:ggs_mobile/demo/demo_repositories.dart';
 import 'package:ggs_mobile/demo/demo_store.dart';
 import 'package:ggs_mobile/features/collaboration/domain/active_collaboration.dart';
 import 'package:ggs_mobile/features/collaboration/presentation/collaboration_controller.dart';
+import 'package:ggs_mobile/features/collaboration/presentation/collaboration_workspace_screen.dart';
+import 'package:ggs_mobile/features/workspace/domain/workspace.dart';
+import 'package:ggs_mobile/features/workspace/presentation/workspace_controller.dart';
 
 class _FailingOnceCollaborationRepository extends DemoCollaborationRepository {
   _FailingOnceCollaborationRepository(super.store);
@@ -182,4 +186,139 @@ void main() {
       );
     });
   });
+
+  group('CollaborationWorkspaceScreen Permissions & Validation', () {
+    Widget buildWorkspace({
+      required DemoStore store,
+      required String collabId,
+      required String role,
+    }) {
+      final collab = store.collaborations[collabId]!;
+      return ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(DemoAuthRepository(store)),
+          collaborationRepositoryProvider.overrideWithValue(
+            DemoCollaborationRepository(store),
+          ),
+          activityRepositoryProvider.overrideWithValue(
+            DemoActivityRepository(store),
+          ),
+          workspaceControllerProvider.overrideWith(
+            () => _FakeWorkspaceController(
+              WorkspaceState(
+                activeWorkspaceId: collab.organizationId,
+                memberships: [
+                  WorkspaceMembership(
+                    organizationId: collab.organizationId,
+                    name: 'Test Org',
+                    type: 'brand',
+                    role: role,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          home: CollaborationWorkspaceScreen(collaborationId: collabId),
+        ),
+      );
+    }
+
+    testWidgets('viewer cannot see review or complete actions', (tester) async {
+      final store = DemoStore.instance;
+      store.reset();
+      final collabId = store.collaborations.keys.first;
+      store.collaborations[collabId] = store.collaborations[collabId]!.copyWith(
+        status: ActiveCollaborationStatus.approved,
+      );
+
+      await tester.pumpWidget(
+        buildWorkspace(store: store, collabId: collabId, role: 'viewer'),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Complete'), findsNothing);
+      await tester.tap(find.text('Deliverables'));
+      await tester.pumpAndSettle();
+      expect(find.text('Approve Content'), findsNothing);
+      expect(find.text('Request Revision'), findsNothing);
+    });
+
+    testWidgets(
+      'authorized editor sees review actions only on latest submission and rejects empty revision feedback',
+      (tester) async {
+        final store = DemoStore.instance;
+        store.reset();
+        final collabId = store.collaborations.keys.first;
+        // Seed two versions for the same deliverable
+        store.submissions[collabId] = [
+          CollaborationDeliverableSubmission(
+            id: 'sub_old',
+            collaborationId: collabId,
+            deliverableTitle: 'Reel',
+            contentLink: 'https://example.com/v1',
+            status: DeliverableSubmissionStatus.submitted,
+            submittedAt: DateTime(2026, 12, 1),
+            version: 1,
+          ),
+          CollaborationDeliverableSubmission(
+            id: 'sub_new',
+            collaborationId: collabId,
+            deliverableTitle: 'Reel',
+            contentLink: 'https://example.com/v2',
+            status: DeliverableSubmissionStatus.submitted,
+            submittedAt: DateTime(2026, 12, 2),
+            version: 2,
+          ),
+        ];
+
+        await tester.pumpWidget(
+          buildWorkspace(store: store, collabId: collabId, role: 'editor'),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Deliverables'));
+        await tester.pumpAndSettle();
+
+        // Only 1 set of review buttons (for v2, not superseded v1)
+        expect(find.text('Request Revision'), findsOneWidget);
+        expect(find.text('Approve Content'), findsOneWidget);
+
+        // Empty revision feedback shows inline validation
+        await tester.tap(find.text('Request Revision'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Send Feedback'));
+        await tester.pumpAndSettle();
+        expect(find.text('Please enter revision feedback.'), findsOneWidget);
+      },
+    );
+
+    testWidgets('cancelled collaboration is read-only', (tester) async {
+      final store = DemoStore.instance;
+      store.reset();
+      final collabId = store.collaborations.keys.first;
+      store.collaborations[collabId] = store.collaborations[collabId]!.copyWith(
+        status: ActiveCollaborationStatus.cancelled,
+      );
+
+      await tester.pumpWidget(
+        buildWorkspace(store: store, collabId: collabId, role: 'owner'),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Complete'), findsNothing);
+      await tester.tap(find.text('Deliverables'));
+      await tester.pumpAndSettle();
+      expect(find.text('Approve Content'), findsNothing);
+    });
+  });
+}
+
+class _FakeWorkspaceController extends WorkspaceController {
+  _FakeWorkspaceController(this._initial);
+  final WorkspaceState _initial;
+
+  @override
+  Future<WorkspaceState> build() async => _initial;
 }
