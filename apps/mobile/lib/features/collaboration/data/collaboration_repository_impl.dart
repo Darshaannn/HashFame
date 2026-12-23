@@ -25,6 +25,27 @@ class SupabaseCollaborationDataSource {
     return _mapCollaboration(response);
   }
 
+  Future<ActiveCollaboration?> getCollaborationByApplicationId(
+    String applicationId,
+  ) async {
+    final response = await client
+        .from('collaborations')
+        .select('''
+          *,
+          campaigns(
+            title,
+            organizations(name)
+          ),
+          deliverable_submissions(*),
+          collaboration_messages(*)
+        ''')
+        .eq('application_id', applicationId)
+        .maybeSingle();
+
+    if (response == null) return null;
+    return _mapCollaboration(response);
+  }
+
   Future<List<ActiveCollaboration>> listUserCollaborations({
     required String userId,
     ActiveCollaborationStatus? status,
@@ -185,11 +206,10 @@ class SupabaseCollaborationDataSource {
   ActiveCollaboration _mapCollaboration(Map<String, dynamic> row) {
     final campaign = row['campaigns'] as Map<String, dynamic>?;
     final org = campaign?['organizations'] as Map<String, dynamic>?;
-    final creator = row['creator_profiles'] as Map<String, dynamic>?;
-    final profile = creator?['profiles'] as Map<String, dynamic>?;
     final subs = (row['deliverable_submissions'] as List? ?? []);
     final msgs = (row['collaboration_messages'] as List? ?? []);
     final currentUserId = client.auth.currentUser?.id;
+    final creatorId = row['creator_id'] as String;
 
     final submissions =
         subs.map((s) => _mapSubmission(s as Map<String, dynamic>)).toList()
@@ -200,8 +220,8 @@ class SupabaseCollaborationDataSource {
         id: m['id'] as String,
         collaborationId: row['id'] as String,
         senderId: m['sender_id'] as String,
-        senderName: m['sender_id'] == creator?['user_id']
-            ? (profile?['display_name'] as String? ?? 'Creator')
+        senderName: m['sender_id'] == creatorId
+            ? 'Creator'
             : (org?['name'] as String? ?? 'Brand'),
         content: m['content'] as String,
         readAt: m['read_at'] != null
@@ -217,7 +237,7 @@ class SupabaseCollaborationDataSource {
       organizationId: row['organization_id'] as String,
       campaignId: row['campaign_id'] as String,
       applicationId: row['application_id'] as String,
-      creatorId: row['creator_id'] as String,
+      creatorId: creatorId,
       status: _parseCollaborationStatus(row['status'] as String?),
       compensationAmount: (row['compensation_amount'] as num?)?.toDouble(),
       currency: row['currency'] as String? ?? 'INR',
@@ -237,10 +257,10 @@ class SupabaseCollaborationDataSource {
           : null,
       campaignTitle: campaign?['title'] as String?,
       brandName: org?['name'] as String?,
-      brandLogoUrl: org?['logo_path'] as String?,
-      creatorDisplayName: profile?['display_name'] as String?,
-      creatorAvatarPath: profile?['avatar_path'] as String?,
-      creatorCity: creator?['city'] as String?,
+      brandLogoUrl: null,
+      creatorDisplayName: null,
+      creatorAvatarPath: null,
+      creatorCity: null,
       submissions: submissions,
       messages: messages,
     );
@@ -292,6 +312,11 @@ class CollaborationRepositoryImpl implements CollaborationRepository {
   @override
   Future<ActiveCollaboration> getCollaboration(String collaborationId) =>
       dataSource.getCollaboration(collaborationId);
+
+  @override
+  Future<ActiveCollaboration?> getCollaborationByApplicationId(
+    String applicationId,
+  ) => dataSource.getCollaborationByApplicationId(applicationId);
 
   @override
   Future<List<ActiveCollaboration>> listUserCollaborations({

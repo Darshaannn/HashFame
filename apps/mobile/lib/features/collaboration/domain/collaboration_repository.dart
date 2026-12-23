@@ -3,6 +3,10 @@ import 'active_collaboration.dart';
 abstract interface class CollaborationRepository {
   Future<ActiveCollaboration> getCollaboration(String collaborationId);
 
+  Future<ActiveCollaboration?> getCollaborationByApplicationId(
+    String applicationId,
+  );
+
   Future<List<ActiveCollaboration>> listUserCollaborations({
     required String userId,
     ActiveCollaborationStatus? status,

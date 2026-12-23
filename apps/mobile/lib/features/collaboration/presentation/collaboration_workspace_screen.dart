@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/providers.dart';
 import '../../../core/design_system/components.dart';
 import '../../../core/design_system/tokens.dart';
+import '../../../core/errors/app_failure.dart';
 import '../../auth/presentation/session_controller.dart';
 import '../domain/active_collaboration.dart';
 import 'collaboration_controller.dart';
@@ -62,7 +63,7 @@ class _CollaborationWorkspaceScreenState
         ),
         body: Center(
           child: AppErrorState(
-            message: e.toString(),
+            message: mapFailure(e).message,
             onRetry: () => ref.invalidate(
               collaborationDetailProvider(widget.collaborationId),
             ),
@@ -163,11 +164,15 @@ class _CollaborationWorkspaceScreenState
                       color: AppColors.primary,
                     ),
                     const SizedBox(width: 6),
-                    Text(
-                      'Creator: ${collab.creatorDisplayName ?? collab.creatorId}',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
+                    Expanded(
+                      child: Text(
+                        'Creator: ${collab.creatorDisplayName ?? 'Creator'}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
                       ),
                     ),
                   ],
@@ -182,12 +187,14 @@ class _CollaborationWorkspaceScreenState
                         color: AppColors.primary,
                       ),
                       const SizedBox(width: 6),
-                      Text(
-                        'Compensation: ₹${collab.compensationAmount!.toStringAsFixed(0)} ${collab.currency}',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.primary,
-                          fontSize: 14,
+                      Expanded(
+                        child: Text(
+                          'Compensation: ₹${collab.compensationAmount!.toStringAsFixed(0)} ${collab.currency}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.primary,
+                            fontSize: 14,
+                          ),
                         ),
                       ),
                     ],
@@ -203,11 +210,13 @@ class _CollaborationWorkspaceScreenState
                         color: AppColors.muted,
                       ),
                       const SizedBox(width: 6),
-                      Text(
-                        'Due Date: ${collab.dueDate!.day}/${collab.dueDate!.month}/${collab.dueDate!.year}',
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: AppColors.muted,
+                      Expanded(
+                        child: Text(
+                          'Due Date: ${collab.dueDate!.day}/${collab.dueDate!.month}/${collab.dueDate!.year}',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppColors.muted,
+                          ),
                         ),
                       ),
                     ],
@@ -495,8 +504,14 @@ class _CollaborationWorkspaceScreenState
         Expanded(
           child: messagesAsync.when(
             loading: () => const Center(child: AppLoader()),
-            error: (e, _) =>
-                Center(child: AppErrorState(message: e.toString())),
+            error: (e, _) => Center(
+              child: AppErrorState(
+                message: mapFailure(e).message,
+                onRetry: () => ref.invalidate(
+                  collaborationMessagesProvider(widget.collaborationId),
+                ),
+              ),
+            ),
             data: (messages) {
               if (messages.isEmpty) {
                 return const Center(

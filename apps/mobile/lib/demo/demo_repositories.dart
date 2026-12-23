@@ -1367,6 +1367,19 @@ class DemoCollaborationRepository implements CollaborationRepository {
   }
 
   @override
+  Future<ActiveCollaboration?> getCollaborationByApplicationId(
+    String applicationId,
+  ) async {
+    final collab = store.collaborations.values
+        .where((c) => c.applicationId == applicationId)
+        .firstOrNull;
+    if (collab == null) return null;
+    final subs = store.submissions[collab.id] ?? [];
+    final msgs = store.messages[collab.id] ?? [];
+    return collab.copyWith(submissions: subs, messages: msgs);
+  }
+
+  @override
   Future<List<ActiveCollaboration>> listUserCollaborations({
     required String userId,
     ActiveCollaborationStatus? status,
