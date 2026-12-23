@@ -42,6 +42,7 @@ class CollaborationActionController extends Notifier<AsyncValue<void>> {
     required String contentLink,
     String? creatorNotes,
   }) async {
+    if (state.isLoading) return false;
     state = const AsyncLoading();
     try {
       final repo = ref.read(collaborationRepositoryProvider);
@@ -67,6 +68,7 @@ class CollaborationActionController extends Notifier<AsyncValue<void>> {
     required String action, // 'approve' or 'request_revision'
     String? feedback,
   }) async {
+    if (state.isLoading) return false;
     state = const AsyncLoading();
     try {
       final repo = ref.read(collaborationRepositoryProvider);
@@ -89,6 +91,7 @@ class CollaborationActionController extends Notifier<AsyncValue<void>> {
     required String collaborationId,
     String? notes,
   }) async {
+    if (state.isLoading) return false;
     state = const AsyncLoading();
     try {
       final repo = ref.read(collaborationRepositoryProvider);

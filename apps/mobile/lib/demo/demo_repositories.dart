@@ -1543,6 +1543,12 @@ class DemoCollaborationRepository implements CollaborationRepository {
   }) async {
     final collab = store.collaborations[collaborationId];
     if (collab == null) throw Exception('Collaboration not found');
+    final subs = store.submissions[collaborationId] ?? [];
+    if (!subs.any((s) => s.status == DeliverableSubmissionStatus.approved)) {
+      throw Exception(
+        'At least one deliverable must be approved before completing.',
+      );
+    }
 
     final updated = collab.copyWith(
       status: ActiveCollaborationStatus.completed,

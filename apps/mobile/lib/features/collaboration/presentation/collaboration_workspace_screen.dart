@@ -686,9 +686,23 @@ class _CollaborationWorkspaceScreenState
     );
 
     if (result == true && mounted) {
-      if (linkCtrl.text.trim().isEmpty) {
+      final title = titleCtrl.text.trim();
+      final link = linkCtrl.text.trim();
+      final uri = Uri.tryParse(link);
+      if (title.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Please provide a valid content link.')),
+          const SnackBar(content: Text('Please enter a deliverable title.')),
+        );
+        return;
+      }
+      if (uri == null ||
+          !uri.hasScheme ||
+          (uri.scheme != 'http' && uri.scheme != 'https') ||
+          uri.host.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Please provide a valid http(s) content link.'),
+          ),
         );
         return;
       }
@@ -696,14 +710,21 @@ class _CollaborationWorkspaceScreenState
           .read(collaborationActionControllerProvider.notifier)
           .submitDeliverable(
             collaborationId: collabId,
-            deliverableTitle: titleCtrl.text.trim(),
-            contentLink: linkCtrl.text.trim(),
+            deliverableTitle: title,
+            contentLink: link,
             creatorNotes: notesCtrl.text.trim(),
           );
-      if (mounted && success) {
+      if (!mounted) return;
+      if (success) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Deliverable submitted successfully!')),
         );
+      } else {
+        final err = ref.read(collaborationActionControllerProvider).error;
+        if (err != null) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(mapFailure(err).message)));
+        }
       }
     }
   }
