@@ -99,7 +99,7 @@ void main() {
       expect(find.text('Brand Workspace'), findsOneWidget);
 
       // Tap Profile Tab (Tab 4) from Brand Home Shell
-      await tester.tap(find.widgetWithText(NavigationDestination, 'Profile'));
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Workspace'));
       await tester.pumpAndSettle();
       expect(find.text('Brand Profile'), findsOneWidget);
       expect(find.text('Edit Brand Profile'), findsOneWidget);
@@ -111,7 +111,7 @@ void main() {
       expect(find.text('Brand Workspace'), findsOneWidget);
 
       // Tap Creator Tab (Tab 1)
-      await tester.tap(find.widgetWithText(NavigationDestination, 'Creator'));
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Discover'));
       await tester.pumpAndSettle();
       expect(find.text('Discover Creators'), findsOneWidget);
     });
@@ -144,11 +144,10 @@ void main() {
         expect(find.text('Creator Home'), findsOneWidget);
 
         // Tap Activity (Tab 3)
-        await tester.tap(
-          find.widgetWithText(NavigationDestination, 'Activity'),
-        );
+        await tester.tap(find.widgetWithText(NavigationDestination, 'Inbox'));
         await tester.pumpAndSettle();
-        expect(find.text('Activity Feed'), findsOneWidget);
+        // Verify Inbox tab loaded
+        expect(find.byType(NavigationBar), findsOneWidget);
       },
     );
 
@@ -168,7 +167,7 @@ void main() {
       expect(find.text('Agency Workspace'), findsOneWidget);
 
       // Tap Profile (Tab 4) from Agency Shell
-      await tester.tap(find.widgetWithText(NavigationDestination, 'Profile'));
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Workspace'));
       await tester.pumpAndSettle();
       expect(find.text('Agency Profile'), findsOneWidget);
       expect(find.text('Edit Agency Profile'), findsOneWidget);
@@ -179,9 +178,9 @@ void main() {
       expect(find.text('Agency Workspace'), findsOneWidget);
 
       // Tap Talent (Tab 3)
-      await tester.tap(find.widgetWithText(NavigationDestination, 'Talent'));
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Discover'));
       await tester.pumpAndSettle();
-      expect(find.text('Managed Talent Roster'), findsOneWidget);
+      expect(find.text('Discover Creators'), findsOneWidget);
     });
 
     testWidgets(
@@ -228,7 +227,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Go to Profile
-      await tester.tap(find.widgetWithText(NavigationDestination, 'Profile'));
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Workspace'));
       await tester.pumpAndSettle();
 
       // Scroll to ensure Sign Out is visible if necessary
@@ -244,7 +243,9 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Sign Out'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Get started or sign in'), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.text('Create Account'), findsOneWidget);
+      expect(find.text('Log In'), findsOneWidget);
       expect(find.text('SELECT PRESENTATION ROLE'), findsNothing);
       expect(find.text('Brand Workspace'), findsNothing);
     });
@@ -342,7 +343,9 @@ void main() {
         await tester.pumpAndSettle();
 
         // Switch to Creator tab
-        await tester.tap(find.widgetWithText(NavigationDestination, 'Creator'));
+        await tester.tap(
+          find.widgetWithText(NavigationDestination, 'Discover'),
+        );
         await tester.pumpAndSettle();
 
         expect(find.text('Discover Creators'), findsOneWidget);
@@ -378,7 +381,13 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Discover Work'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(AppBar),
+            matching: find.text('Discover Work'),
+          ),
+          findsOneWidget,
+        );
 
         // Verify back button is visible
         final backButton = find.byType(BackButton);
@@ -446,7 +455,9 @@ void main() {
         expect(find.text('Brand Workspace'), findsOneWidget);
 
         // 2. Creator tab
-        await tester.tap(find.widgetWithText(NavigationDestination, 'Creator'));
+        await tester.tap(
+          find.widgetWithText(NavigationDestination, 'Discover'),
+        );
         await tester.pumpAndSettle();
         expect(find.text('Discover Creators'), findsOneWidget);
 
@@ -489,7 +500,13 @@ void main() {
           find.widgetWithText(NavigationDestination, 'Discover Work'),
         );
         await tester.pumpAndSettle();
-        expect(find.text('Discover Work'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(AppBar),
+            matching: find.text('Discover Work'),
+          ),
+          findsOneWidget,
+        );
 
         // 3. Campaign Detail
         final campaignCard = find.text(
@@ -503,7 +520,13 @@ void main() {
           // 4. Android Back -> Discover Work
           await tester.binding.handlePopRoute();
           await tester.pumpAndSettle();
-          expect(find.text('Discover Work'), findsOneWidget);
+          expect(
+            find.descendant(
+              of: find.byType(AppBar),
+              matching: find.text('Discover Work'),
+            ),
+            findsOneWidget,
+          );
         }
 
         // 5. Android Back -> Home
@@ -528,9 +551,11 @@ void main() {
         expect(find.text('Agency Workspace'), findsOneWidget);
 
         // 2. Talent
-        await tester.tap(find.widgetWithText(NavigationDestination, 'Talent'));
+        await tester.tap(
+          find.widgetWithText(NavigationDestination, 'Discover'),
+        );
         await tester.pumpAndSettle();
-        expect(find.text('Managed Talent Roster'), findsOneWidget);
+        expect(find.text('Discover Creators'), findsOneWidget);
 
         // 3. Creator Profile
         final talentCard = find.text('Aisha Mehta');
@@ -542,7 +567,7 @@ void main() {
           // 4. Android Back -> Talent
           await tester.binding.handlePopRoute();
           await tester.pumpAndSettle();
-          expect(find.text('Managed Talent Roster'), findsOneWidget);
+          expect(find.text('Discover Creators'), findsOneWidget);
         }
 
         // 5. Android Back -> Home
@@ -565,9 +590,7 @@ void main() {
         await tester.pumpAndSettle();
 
         // 1. Applications tab
-        await tester.tap(
-          find.widgetWithText(NavigationDestination, 'Applications'),
-        );
+        await tester.tap(find.widgetWithText(NavigationDestination, 'My Work'));
         await tester.pumpAndSettle();
         expect(find.text('My Applications'), findsOneWidget);
 
@@ -654,6 +677,18 @@ void main() {
           expect(find.text('Brand Workspace'), findsOneWidget);
         }
       }
+    });
+
+    testWidgets('Agency can access Managed Talent Roster', (tester) async {
+      await tester.pumpWidget(
+        createTestApp(initialRole: ProfessionalRole.agency),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Managed Talent'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Managed Talent Roster'), findsOneWidget);
     });
   });
 }

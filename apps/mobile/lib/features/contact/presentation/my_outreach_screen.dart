@@ -20,13 +20,16 @@ class _MyOutreachScreenState extends ConsumerState<MyOutreachScreen>
   late TabController _tabController;
   List<CreatorContactRequest> _requests = [];
   bool _loading = true;
+  String? _loadedOrgId;
   int _requestSeq = 0;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 4, vsync: this);
-    _loadRequests();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _loadRequests();
+    });
   }
 
   @override
@@ -41,7 +44,18 @@ class _MyOutreachScreenState extends ConsumerState<MyOutreachScreen>
     try {
       final session = ref.read(sessionProvider);
       final repo = ref.read(contactOutreachRepositoryProvider);
-      final orgId = ref.read(sharedActiveOrganizationIdProvider);
+      final workspaceAsync = ref.read(workspaceControllerProvider);
+      if (workspaceAsync.isLoading) {
+        if (mounted && seq == _requestSeq) {
+          setState(() {
+            _requests = [];
+            _loading = false;
+          });
+        }
+        return;
+      }
+      final orgId = workspaceAsync.value?.activeWorkspaceId;
+      _loadedOrgId = orgId;
       final userId = session.snapshot?.account.id;
       if (userId == null) {
         if (mounted && seq == _requestSeq) {
@@ -69,6 +83,14 @@ class _MyOutreachScreenState extends ConsumerState<MyOutreachScreen>
 
   @override
   Widget build(BuildContext context) {
+    final workspaceAsync = ref.watch(workspaceControllerProvider);
+    if (workspaceAsync.hasValue &&
+        !_loading &&
+        _loadedOrgId != workspaceAsync.value?.activeWorkspaceId) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _loadRequests();
+      });
+    }
     ref.listen<String?>(sharedActiveOrganizationIdProvider, (_, _) {
       if (mounted) {
         setState(() => _requests = []);
@@ -86,6 +108,8 @@ class _MyOutreachScreenState extends ConsumerState<MyOutreachScreen>
         ),
         bottom: TabBar(
           controller: _tabController,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
           labelColor: AppColors.burgundy,
           unselectedLabelColor: Colors.grey,
           indicatorColor: AppColors.burgundy,

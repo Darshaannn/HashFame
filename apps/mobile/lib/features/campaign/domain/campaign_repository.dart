@@ -92,6 +92,8 @@ abstract interface class CampaignRepository {
   Future<void> deleteDraft(String campaignId);
 
   // Moderation (Protected Server/Admin Path)
+  Future<List<Campaign>> getPendingReviewCampaigns();
+
   Future<Campaign> moderateCampaign({
     required String campaignId,
     required String action, // 'approve' or 'reject'

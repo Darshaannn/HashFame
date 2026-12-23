@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../app/providers.dart';
 import '../../../core/design_system/components.dart';
 import '../../../core/design_system/tokens.dart';
+import '../../../core/errors/app_failure.dart';
 import '../domain/campaign_application.dart';
 import 'campaign_controller.dart';
 
@@ -80,16 +82,22 @@ class _CampaignApplicantDashboardScreenState
                 color: Theme.of(context).colorScheme.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(AppRadius.control),
               ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Slots Filled: ${c.selectedCount} / ${c.creatorSlots}',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  if (c.selectedCount >= c.creatorSlots)
-                    const AppBadge(label: 'Capacity Full'),
-                ],
+              child: SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.xs,
+                  children: [
+                    Text(
+                      'Slots Filled: ${c.selectedCount} / ${c.creatorSlots}',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    if (c.selectedCount >= c.creatorSlots)
+                      const AppBadge(label: 'Capacity Full'),
+                  ],
+                ),
               ),
             ),
             loading: () => const SizedBox.shrink(),
@@ -139,46 +147,49 @@ class _CampaignApplicantDashboardScreenState
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(
-                                  children: [
-                                    CircleAvatar(
-                                      radius: 18,
-                                      child: Text(
-                                        applicant.creatorDisplayName != null &&
-                                                applicant
-                                                    .creatorDisplayName!
-                                                    .isNotEmpty
-                                            ? applicant.creatorDisplayName![0]
-                                                  .toUpperCase()
-                                            : 'C',
-                                      ),
-                                    ),
-                                    const SizedBox(width: AppSpacing.sm),
-                                    Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          applicant.creatorDisplayName ??
-                                              'Creator ${applicant.creatorId}',
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                        Text(
-                                          'Applied: ${applicant.createdAt.day}/${applicant.createdAt.month}/${applicant.createdAt.year}',
-                                          style: const TextStyle(
-                                            fontSize: 12,
-                                            color: AppColors.muted,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
+                                CircleAvatar(
+                                  radius: 18,
+                                  child: Text(
+                                    applicant.creatorDisplayName != null &&
+                                            applicant
+                                                .creatorDisplayName!
+                                                .isNotEmpty
+                                        ? applicant.creatorDisplayName![0]
+                                              .toUpperCase()
+                                        : 'C',
+                                  ),
                                 ),
-                                AppBadge(label: applicant.status.label),
+                                const SizedBox(width: AppSpacing.sm),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        applicant.creatorDisplayName ??
+                                            'Creator',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                      Text(
+                                        'Applied: ${applicant.createdAt.day}/${applicant.createdAt.month}/${applicant.createdAt.year}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: AppColors.muted,
+                                        ),
+                                      ),
+                                      const SizedBox(height: AppSpacing.xs),
+                                      AppBadge(label: applicant.status.label),
+                                    ],
+                                  ),
+                                ),
                               ],
                             ),
                             const SizedBox(height: AppSpacing.sm),
@@ -236,11 +247,44 @@ class _CampaignApplicantDashboardScreenState
                                 if (applicant.status ==
                                     CampaignApplicationStatus.selected)
                                   FilledButton.tonal(
-                                    onPressed: () => context.push(
-                                      '/collaborations/collab_${applicant.id}',
-                                    ),
+                                    onPressed: () async {
+                                      try {
+                                        final match = await ref
+                                            .read(
+                                              collaborationRepositoryProvider,
+                                            )
+                                            .getCollaborationByApplicationId(
+                                              applicant.id,
+                                            );
+                                        if (!context.mounted) return;
+                                        if (match != null) {
+                                          context.push(
+                                            '/collaborations/${match.id}',
+                                          );
+                                        } else {
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                                const SnackBar(
+                                                  content: Text(
+                                                    'Collaboration is not ready yet. Please retry.',
+                                                  ),
+                                                ),
+                                              );
+                                        }
+                                      } catch (e) {
+                                        if (!context.mounted) return;
+                                        final failure = mapFailure(e);
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                              SnackBar(
+                                                content: Text(failure.message),
+                                              ),
+                                            );
+                                      }
+                                    },
                                     child: const Text(
                                       'Collaboration Workspace',
+                                      textAlign: TextAlign.center,
                                     ),
                                   ),
                                 if (applicant.status !=
@@ -257,6 +301,8 @@ class _CampaignApplicantDashboardScreenState
                                     child: const Text('Select'),
                                   ),
                                 if (applicant.status !=
+                                        CampaignApplicationStatus.selected &&
+                                    applicant.status !=
                                         CampaignApplicationStatus.rejected &&
                                     applicant.status !=
                                         CampaignApplicationStatus.withdrawn)

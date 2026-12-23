@@ -87,6 +87,8 @@ class _CreatorContactRequestsScreenState
         ),
         bottom: TabBar(
           controller: _tabController,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
           labelColor: AppColors.burgundy,
           unselectedLabelColor: Colors.grey,
           indicatorColor: AppColors.burgundy,

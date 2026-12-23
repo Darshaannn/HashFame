@@ -1043,6 +1043,13 @@ class DemoCampaignRepository implements CampaignRepository {
   }
 
   @override
+  Future<List<Campaign>> getPendingReviewCampaigns() async => store
+      .campaigns
+      .values
+      .where((c) => c.status == CampaignStatus.pendingReview)
+      .toList();
+
+  @override
   Future<Campaign> moderateCampaign({
     required String campaignId,
     required String action,
@@ -1360,6 +1367,19 @@ class DemoCollaborationRepository implements CollaborationRepository {
   }
 
   @override
+  Future<ActiveCollaboration?> getCollaborationByApplicationId(
+    String applicationId,
+  ) async {
+    final collab = store.collaborations.values
+        .where((c) => c.applicationId == applicationId)
+        .firstOrNull;
+    if (collab == null) return null;
+    final subs = store.submissions[collab.id] ?? [];
+    final msgs = store.messages[collab.id] ?? [];
+    return collab.copyWith(submissions: subs, messages: msgs);
+  }
+
+  @override
   Future<List<ActiveCollaboration>> listUserCollaborations({
     required String userId,
     ActiveCollaborationStatus? status,
@@ -1523,6 +1543,12 @@ class DemoCollaborationRepository implements CollaborationRepository {
   }) async {
     final collab = store.collaborations[collaborationId];
     if (collab == null) throw Exception('Collaboration not found');
+    final subs = store.submissions[collaborationId] ?? [];
+    if (!subs.any((s) => s.status == DeliverableSubmissionStatus.approved)) {
+      throw Exception(
+        'At least one deliverable must be approved before completing.',
+      );
+    }
 
     final updated = collab.copyWith(
       status: ActiveCollaborationStatus.completed,
@@ -1676,7 +1702,8 @@ class DemoContactOutreachRepository implements ContactOutreachRepository {
     String? personalMessage,
     OutreachContactMethod contactMethod = OutreachContactMethod.inApp,
   }) async {
-    final id = 'req_${DateTime.now().millisecondsSinceEpoch}';
+    final id =
+        'req_${DateTime.now().microsecondsSinceEpoch}_${store.contactRequests.length}';
     final request = CreatorContactRequest(
       id: id,
       senderUserId: senderUserId,
@@ -1737,7 +1764,8 @@ class DemoContactOutreachRepository implements ContactOutreachRepository {
     ExternalOutreachStage stage = ExternalOutreachStage.channelOpened,
     String? notes,
   }) async {
-    final id = 'req_${DateTime.now().millisecondsSinceEpoch}';
+    final id =
+        'req_${DateTime.now().microsecondsSinceEpoch}_${store.contactRequests.length}';
     final req = CreatorContactRequest(
       id: id,
       senderUserId: senderUserId,
@@ -1878,11 +1906,10 @@ class DemoContactOutreachRepository implements ContactOutreachRepository {
     String? organizationId,
   }) async {
     return store.contactRequests.values.where((r) {
-      if (r.senderUserId == userId) return true;
-      if (organizationId != null && r.senderOrganizationId == organizationId) {
-        return true;
+      if (organizationId != null) {
+        return r.senderOrganizationId == organizationId;
       }
-      return false;
+      return r.senderUserId == userId;
     }).toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
   }
 

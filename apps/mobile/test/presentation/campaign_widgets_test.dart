@@ -225,12 +225,26 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Step 2 of 3: Deliverables & Budget'), findsOneWidget);
 
+        // Continue without deliverables is blocked on Step 2
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+        expect(find.text('Step 2 of 3: Deliverables & Budget'), findsOneWidget);
+
+        // Add a valid deliverable through the UI
+        await tester.tap(find.text('Add Deliverable'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Add Deliverable'));
+        await tester.pumpAndSettle();
+        expect(find.text('Deliverables (1)'), findsOneWidget);
+
+        // Wait for the SnackBar to dismiss so Continue is not obscured
+        await tester.pumpAndSettle(const Duration(seconds: 5));
         await tester.tap(find.text('Continue'));
         await tester.pumpAndSettle();
         expect(find.text('Step 3 of 3: Review & Submit'), findsOneWidget);
         expect(find.text('Submit for Review'), findsOneWidget);
 
-        // Invalid submission without deliverables shows validation error
+        // Invalid submission without title shows validation error
         await tester.tap(find.text('Submit for Review'));
         await tester.pumpAndSettle();
         expect(

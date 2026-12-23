@@ -28,7 +28,7 @@ class _AuthenticatedNavShellState extends ConsumerState<AuthenticatedNavShell> {
         0 => '/home/creator',
         1 => '/opportunities',
         2 => '/applications',
-        3 => '/outreach',
+        3 => '/creator/contact-requests',
         _ => '/profile',
       };
     }
@@ -217,7 +217,7 @@ class _AuthenticatedNavShellState extends ConsumerState<AuthenticatedNavShell> {
         surfaceTintColor: Colors.transparent,
         indicatorColor: Colors.transparent,
         elevation: 0,
-        height: 56,
+        height: 68,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         destinations: destinations,
       ),

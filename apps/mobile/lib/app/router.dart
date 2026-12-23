@@ -35,6 +35,7 @@ import '../features/shortlist/presentation/shortlist_detail_screen.dart';
 import '../features/shortlist/presentation/shortlists_screen.dart';
 import '../features/comparison/presentation/creator_comparison_screen.dart';
 import '../features/talent_manager/presentation/talent_manager_screens.dart';
+import '../features/campaign/presentation/admin_campaign_moderation_screen.dart';
 import '../features/campaign/presentation/brand_campaigns_screen.dart';
 import '../features/campaign/presentation/campaign_applicant_dashboard_screen.dart';
 import '../features/campaign/presentation/campaign_creation_screen.dart';
@@ -90,6 +91,9 @@ String? routeRedirect(
               path == '/campaigns' ||
               path == '/campaigns/new' ||
               path.startsWith('/campaigns/') ||
+              (path == '/admin/campaigns' &&
+                  session.snapshot!.account.primaryRoleLabel ==
+                      ProfessionalRole.admin) ||
               (path == '/settings' && session.snapshot?.offline == false) ||
               (path == '/gallery' && galleryAllowed))
           ? path
@@ -235,6 +239,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                 name: 'home_admin',
                 builder: (_, state) =>
                     const RoleHomeScreen(role: ProfessionalRole.admin),
+              ),
+              GoRoute(
+                path: '/admin/campaigns',
+                name: 'admin_campaigns',
+                builder: (_, state) => const AdminCampaignModerationScreen(),
               ),
             ],
           ),

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ggs_mobile/app/providers.dart';
+import 'package:ggs_mobile/features/workspace/domain/workspace.dart';
+import 'package:ggs_mobile/features/workspace/presentation/workspace_controller.dart';
 import 'package:ggs_mobile/core/config/app_config.dart';
 import 'package:ggs_mobile/demo/demo_repositories.dart';
 import 'package:ggs_mobile/demo/demo_store.dart';
@@ -41,6 +43,9 @@ void main() {
         accountRepositoryProvider.overrideWithValue(accountRepo),
         collaborationRepositoryProvider.overrideWithValue(collabRepo),
         activityRepositoryProvider.overrideWithValue(activityRepo),
+        workspaceControllerProvider.overrideWith(
+          () => _TestWorkspaceController(),
+        ),
       ],
       child: MaterialApp(home: child),
     );
@@ -156,4 +161,19 @@ void main() {
       expect(find.text('Approved'), findsWidgets);
     });
   });
+}
+
+class _TestWorkspaceController extends WorkspaceController {
+  @override
+  Future<WorkspaceState> build() async => const WorkspaceState(
+    activeWorkspaceId: 'demo_brand_user_id',
+    memberships: [
+      WorkspaceMembership(
+        organizationId: 'demo_brand_user_id',
+        name: 'Nova Beauty India',
+        type: 'brand',
+        role: 'owner',
+      ),
+    ],
+  );
 }

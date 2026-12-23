@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../app/providers.dart';
 import '../../../core/design_system/components.dart';
 import '../../../core/design_system/tokens.dart';
+import '../../../core/errors/app_failure.dart';
 import '../../auth/presentation/session_controller.dart';
 import '../domain/campaign_application.dart';
 import 'campaign_controller.dart';
@@ -133,8 +135,31 @@ class CreatorApplicationDetailScreen extends ConsumerWidget {
                       if (app.status == CampaignApplicationStatus.selected) ...[
                         const SizedBox(height: AppSpacing.md),
                         FilledButton.icon(
-                          onPressed: () =>
-                              context.push('/collaborations/collab_${app.id}'),
+                          onPressed: () async {
+                            try {
+                              final collab = await ref
+                                  .read(collaborationRepositoryProvider)
+                                  .getCollaborationByApplicationId(app.id);
+                              if (!context.mounted) return;
+                              if (collab != null) {
+                                context.push('/collaborations/${collab.id}');
+                              } else {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Collaboration is not ready yet. Please retry.',
+                                    ),
+                                  ),
+                                );
+                              }
+                            } catch (e) {
+                              if (!context.mounted) return;
+                              final failure = mapFailure(e);
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(failure.message)),
+                              );
+                            }
+                          },
                           icon: const Icon(Icons.handshake_outlined),
                           label: const Text(
                             'Open Active Collaboration Workspace',

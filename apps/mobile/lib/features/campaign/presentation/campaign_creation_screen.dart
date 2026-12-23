@@ -600,32 +600,58 @@ class _CampaignCreationScreenState
               ),
               Padding(
                 padding: const EdgeInsets.all(AppSpacing.md),
-                child: Row(
-                  children: [
-                    if (_currentStage > 0)
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => setState(() => _currentStage--),
-                          child: const Text('Back'),
-                        ),
-                      ),
-                    if (_currentStage > 0) const SizedBox(width: AppSpacing.md),
-                    Expanded(
-                      child: _currentStage < 2
-                          ? AppButton(
-                              label: 'Continue',
-                              onPressed: () => setState(() => _currentStage++),
-                            )
-                          : AppButton(
-                              label: _isSubmitting
-                                  ? 'Submitting...'
-                                  : 'Submit for Review',
-                              onPressed: (_isSubmitting || _isSaving)
-                                  ? null
-                                  : _submitForReview,
-                            ),
-                    ),
-                  ],
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final backButton = OutlinedButton(
+                      onPressed: () => setState(() => _currentStage--),
+                      child: const Text('Back'),
+                    );
+                    final primaryButton = _currentStage < 2
+                        ? AppButton(
+                            label: 'Continue',
+                            onPressed: () {
+                              if (_currentStage == 1 && _deliverables.isEmpty) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Add at least one deliverable before continuing to review.',
+                                    ),
+                                  ),
+                                );
+                                return;
+                              }
+                              setState(() => _currentStage++);
+                            },
+                          )
+                        : AppButton(
+                            label: _isSubmitting
+                                ? 'Submitting...'
+                                : 'Submit for Review',
+                            onPressed: (_isSubmitting || _isSaving)
+                                ? null
+                                : _submitForReview,
+                          );
+
+                    if (_currentStage > 0 && constraints.maxWidth < 360) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          primaryButton,
+                          const SizedBox(height: AppSpacing.sm),
+                          backButton,
+                        ],
+                      );
+                    }
+
+                    return Row(
+                      children: [
+                        if (_currentStage > 0) Expanded(child: backButton),
+                        if (_currentStage > 0)
+                          const SizedBox(width: AppSpacing.md),
+                        Expanded(child: primaryButton),
+                      ],
+                    );
+                  },
                 ),
               ),
             ],
@@ -908,13 +934,52 @@ class _CampaignCreationScreenState
           contentPadding: EdgeInsets.zero,
           title: Text('Compensation: ${_compensationType.label}'),
           subtitle: Text(
-            'Budget: INR ${_budgetMinController.text.trim().isEmpty ? '-' : _budgetMinController.text.trim()} to ${_budgetMaxController.text.trim().isEmpty ? '-' : _budgetMaxController.text.trim()}'
+            'Budget: ${_formatBudgetSummary()}'
             '${_barterDescController.text.trim().isNotEmpty ? ' • Barter: ${_barterDescController.text.trim()}' : ''}\n'
-            'Deadlines: App ${_appDeadline?.toIso8601String().split('T').first ?? 'Not set'} • Content ${_contentDeadline?.toIso8601String().split('T').first ?? 'Not set'}\n'
-            'Rights: Organic=${_usageRights.organicRepostingAllowed}, Paid=${_usageRights.paidUsageRequired}, Whitelisting=${_usageRights.whitelistingRequired}, Approval=${_usageRights.contentApprovalRequired}, Disclosure=${_usageRights.disclosureRequired}',
+            'Application Deadline: ${_appDeadline?.toIso8601String().split('T').first ?? 'Not set'}\n'
+            'Content Deadline: ${_contentDeadline?.toIso8601String().split('T').first ?? 'Not set'}\n'
+            'Usage Rights: ${_formatUsageRightsSummary()}',
           ),
         ),
       ],
     );
+  }
+
+  String _formatInr(String raw) {
+    final cleaned = raw.trim().replaceAll(',', '');
+    final value = int.tryParse(cleaned);
+    if (value == null) return '₹$raw';
+    final s = value.toString();
+    if (s.length <= 3) return '₹$s';
+    final lastThree = s.substring(s.length - 3);
+    final rest = s.substring(0, s.length - 3);
+    final buf = StringBuffer();
+    for (var i = 0; i < rest.length; i++) {
+      if (i > 0 && (rest.length - i) % 2 == 0) buf.write(',');
+      buf.write(rest[i]);
+    }
+    return '₹$buf,$lastThree';
+  }
+
+  String _formatBudgetSummary() {
+    final min = _budgetMinController.text.trim();
+    final max = _budgetMaxController.text.trim();
+    if (min.isEmpty && max.isEmpty) return 'Not specified';
+    if (min.isNotEmpty && max.isNotEmpty) {
+      return '${_formatInr(min)} – ${_formatInr(max)}';
+    }
+    if (min.isNotEmpty) return '${_formatInr(min)}+';
+    return 'Up to ${_formatInr(max)}';
+  }
+
+  String _formatUsageRightsSummary() {
+    final items = <String>[
+      if (_usageRights.organicRepostingAllowed) 'Organic Reposting',
+      if (_usageRights.paidUsageRequired) 'Paid Usage Rights',
+      if (_usageRights.whitelistingRequired) 'Whitelisting',
+      if (_usageRights.contentApprovalRequired) 'Content Approval',
+      if (_usageRights.disclosureRequired) 'Disclosure Required',
+    ];
+    return items.isEmpty ? 'None selected' : items.join(', ');
   }
 }
