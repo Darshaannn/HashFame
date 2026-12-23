@@ -28,7 +28,7 @@ class _AuthenticatedNavShellState extends ConsumerState<AuthenticatedNavShell> {
         0 => '/home/creator',
         1 => '/opportunities',
         2 => '/applications',
-        3 => '/outreach',
+        3 => '/creator/contact-requests',
         _ => '/profile',
       };
     }

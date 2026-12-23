@@ -91,6 +91,11 @@ GoRouter _buildRoleRouter(String initialLocation) {
                 path: '/outreach',
                 builder: (_, _) => const Center(child: Text('dest:/outreach')),
               ),
+              GoRoute(
+                path: '/creator/contact-requests',
+                builder: (_, _) =>
+                    const Center(child: Text('dest:/creator/contact-requests')),
+              ),
             ],
           ),
           StatefulShellBranch(
@@ -138,7 +143,7 @@ void main() {
 
       await tester.tap(find.text('Inbox'));
       await tester.pumpAndSettle();
-      expect(find.text('dest:/outreach'), findsOneWidget);
+      expect(find.text('dest:/creator/contact-requests'), findsOneWidget);
 
       await tester.tap(find.text('Profile'));
       await tester.pumpAndSettle();
