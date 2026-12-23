@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ggs_mobile/app/providers.dart';
+import 'package:ggs_mobile/app/router.dart';
 import 'package:ggs_mobile/features/account/domain/account.dart';
 import 'package:ggs_mobile/features/auth/presentation/session_controller.dart';
 import 'package:ggs_mobile/features/campaign/domain/campaign.dart';
@@ -56,6 +57,41 @@ void main() {
 
     expect(fakeRepo.campaigns[draft.id]!.status, CampaignStatus.live);
     expect(find.text('No pending campaigns'), findsOneWidget);
+  });
+
+  test('routeRedirect allows /admin/campaigns only for admin', () {
+    final adminSession = SessionState(
+      SessionPhase.ready,
+      snapshot: AccountSnapshot(
+        Account(
+          id: 'admin-1',
+          primaryRoleLabel: ProfessionalRole.admin,
+          accountState: AccountState.active,
+          displayName: 'Admin',
+          updatedAt: DateTime(2026),
+        ),
+        fetchedAt: DateTime(2026),
+      ),
+    );
+    expect(routeRedirect(adminSession, '/admin/campaigns'), isNull);
+
+    final brandSession = SessionState(
+      SessionPhase.ready,
+      snapshot: AccountSnapshot(
+        Account(
+          id: 'brand-1',
+          primaryRoleLabel: ProfessionalRole.brandMarketer,
+          accountState: AccountState.active,
+          displayName: 'Brand',
+          updatedAt: DateTime(2026),
+        ),
+        fetchedAt: DateTime(2026),
+      ),
+    );
+    expect(
+      routeRedirect(brandSession, '/admin/campaigns'),
+      '/home/brand_marketer',
+    );
   });
 }
 

@@ -91,6 +91,9 @@ String? routeRedirect(
               path == '/campaigns' ||
               path == '/campaigns/new' ||
               path.startsWith('/campaigns/') ||
+              (path == '/admin/campaigns' &&
+                  session.snapshot!.account.primaryRoleLabel ==
+                      ProfessionalRole.admin) ||
               (path == '/settings' && session.snapshot?.offline == false) ||
               (path == '/gallery' && galleryAllowed))
           ? path

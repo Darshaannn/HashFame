@@ -138,9 +138,14 @@ class RoleHomeScreen extends ConsumerWidget {
               'Agency organization setup will be available in a later phase.',
             ProfessionalRole.talentManager =>
               'Your manager profile is ready. Creator linking comes later.',
-            ProfessionalRole.admin => 'Your server-assigned operator identity is active. Administration tools are reserved for the next phase.',
+            ProfessionalRole.admin => 'Your server-assigned operator identity is active. Review and moderate submitted campaigns below.',
           },
         ),
+        if (role == ProfessionalRole.admin)
+          AppButton(
+            label: 'Campaign Moderation',
+            onPressed: () => context.push('/admin/campaigns'),
+          ),
         OutlinedButton(
           onPressed: () => context.go('/profile'),
           child: const Text('View profile'),
