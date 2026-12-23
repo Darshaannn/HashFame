@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../app/navigation_history.dart';
 import '../../../core/design_system/components.dart';
@@ -33,7 +34,48 @@ class _CampaignDetailScreenState extends ConsumerState<CampaignDetailScreen> {
     super.dispose();
   }
 
+  Future<void> _showAlreadyAppliedDialog(
+    BuildContext context,
+    String? applicationId,
+  ) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Already Applied'),
+        content: const Text(
+          'You have already submitted an application for this campaign. You can track its progress in My Work.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              if (applicationId != null) {
+                context.push('/applications/$applicationId');
+              } else {
+                context.go('/applications');
+              }
+            },
+            child: const Text('View Application'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _showApplyDialog(Campaign campaign, String creatorId) {
+    final existing = ref
+        .read(creatorApplicationsProvider(creatorId))
+        .value
+        ?.where((a) => a.campaignId == campaign.id)
+        .firstOrNull;
+    if (existing != null) {
+      _showAlreadyAppliedDialog(context, existing.id);
+      return;
+    }
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -138,6 +180,17 @@ class _CampaignDetailScreenState extends ConsumerState<CampaignDetailScreen> {
                                 );
                             if (success && ctx.mounted) {
                               Navigator.of(ctx).pop();
+                            } else if (!success && mounted) {
+                              final err = ref
+                                  .read(campaignActionControllerProvider)
+                                  .error;
+                              final isDuplicate =
+                                  err.toString().contains('23505') ||
+                                  err.toString().contains('conflict');
+                              if (isDuplicate) {
+                                if (ctx.mounted) Navigator.of(ctx).pop();
+                                _showAlreadyAppliedDialog(context, null);
+                              }
                             }
                             if (success && mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
